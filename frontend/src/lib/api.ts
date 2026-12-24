@@ -143,6 +143,8 @@ export async function getStockDetails(symbol: string) {
 
 export async function addTrade(input: {
   symbol: string
+  name?: string
+  sector?: string
   quantity: number
   price_pkr: number
   trade_type?: 'BUY' | 'SELL'
@@ -192,4 +194,55 @@ export async function heartbeat() {
 export async function triggerPriceRefresh() {
   if (isMockMode) return mockStore.triggerPriceRefresh()
   return liveRequest<{ ok: true; triggered_at: string }>({ action: 'trigger_price_refresh' })
+}
+
+export async function updateTrade(input: {
+  id: string
+  date: string
+  symbol: string
+  name?: string
+  sector?: string
+  side: 'BUY' | 'SELL'
+  qty: number
+  price: number
+  notes?: string
+}) {
+  if (isMockMode) return mockStore.updateTrade(input)
+  return liveRequest<{ ok: true }>({ action: 'update_trade', ...input })
+}
+
+export async function deleteTrade(id: string) {
+  if (isMockMode) return mockStore.deleteTrade(id)
+  return liveRequest<{ ok: true }>({ action: 'delete_trade', id })
+}
+
+export async function updateDividend(input: {
+  id: string
+  date: string
+  symbol: string
+  net_amount_pkr: number
+  notes?: string
+}) {
+  if (isMockMode) return mockStore.updateDividend(input)
+  return liveRequest<{ ok: true }>({ action: 'update_dividend', ...input })
+}
+
+export async function deleteDividend(id: string) {
+  if (isMockMode) return mockStore.deleteDividend(id)
+  return liveRequest<{ ok: true }>({ action: 'delete_dividend', id })
+}
+
+export async function resetPortfolio() {
+  if (isMockMode) return mockStore.resetPortfolio()
+  return liveRequest<{ ok: true }>({ action: 'reset_portfolio' })
+}
+
+export async function upsertHolding(input: {
+  symbol: string
+  name?: string
+  sector?: string
+  target_pct?: number
+}) {
+  if (isMockMode) return mockStore.upsertHolding(input)
+  return liveRequest<{ ok: true }>({ action: 'upsert_holding', ...input })
 }

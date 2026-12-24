@@ -1,14 +1,20 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { catalogType, normalizeTicker, psxCatalogBySymbol } from '../data/psxCatalog'
 import { ktradeFees } from '../lib/fees'
 import { formatPkr } from '../lib/format'
 import type { HoldingRow } from '../types'
 import { Modal } from './Modal'
+import { SymbolPicker } from './SymbolPicker'
 import { Button } from './ui/Button'
 
 export interface TradeDraft {
+  id?: string
   symbol: string
   quantity: number
   price: number
+  date?: string
+  tradeType?: 'BUY' | 'SELL'
+  notes?: string
 }
 
 interface AddTradeModalProps {
@@ -18,7 +24,10 @@ interface AddTradeModalProps {
   busy: boolean
   onClose: () => void
   onSubmit: (input: {
+    id?: string
     symbol: string
+    name: string
+    sector: string
     quantity: number
     price_pkr: number
     trade_type: 'BUY' | 'SELL'
@@ -32,7 +41,10 @@ function todayIso(): string {
 }
 
 export function AddTradeModal({ open, holdings, draft, busy, onClose, onSubmit }: AddTradeModalProps) {
+  const editing = Boolean(draft?.id)
   const [symbol, setSymbol] = useState(holdings[0]?.symbol ?? '')
+  const [name, setName] = useState('')
+  const [sector, setSector] = useState('')
   const [tradeType, setTradeType] = useState<'BUY' | 'SELL'>('BUY')
   const [quantity, setQuantity] = useState(0)
   const [price, setPrice] = useState(0)
@@ -42,14 +54,17 @@ export function AddTradeModal({ open, holdings, draft, busy, onClose, onSubmit }
 
   useEffect(() => {
     if (!open) return
-    const nextSymbol = draft?.symbol || holdings[0]?.symbol || ''
+    const nextSymbol = normalizeTicker(draft?.symbol || holdings[0]?.symbol || '')
     const holding = holdings.find((row) => row.symbol === nextSymbol)
+    const catalog = psxCatalogBySymbol.get(nextSymbol)
     setSymbol(nextSymbol)
-    setTradeType('BUY')
+    setName(holding?.name || catalog?.name || nextSymbol)
+    setSector(holding?.category || catalog?.sector || '')
+    setTradeType(draft?.tradeType || 'BUY')
     setQuantity(draft?.quantity || holding?.buyShares || 0)
     setPrice(draft?.price || holding?.currentPrice || 0)
-    setDate(todayIso())
-    setNotes('')
+    setDate(draft?.date || todayIso())
+    setNotes(draft?.notes || '')
     setError(null)
   }, [open, draft, holdings])
 
@@ -60,9 +75,17 @@ export function AddTradeModal({ open, holdings, draft, busy, onClose, onSubmit }
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setError(null)
+    const ticker = normalizeTicker(symbol)
+    if (!ticker) {
+      setError('Enter a ticker symbol.')
+      return
+    }
     try {
       await onSubmit({
-        symbol,
+        id: draft?.id,
+        symbol: ticker,
+        name: name.trim() || ticker,
+        sector: sector.trim() || 'Uncategorized',
         quantity,
         price_pkr: price,
         trade_type: tradeType,
@@ -75,30 +98,31 @@ export function AddTradeModal({ open, holdings, draft, busy, onClose, onSubmit }
   }
 
   return (
-    <Modal open={open} title="Add Trade" onClose={onClose}>
+    <Modal open={open} title={editing ? 'Edit Trade' : 'Add Trade'} onClose={onClose}>
       <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">
             <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-muted">Date</span>
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="h-11 w-full rounded-sm border border-border-strong bg-raised px-3 text-fg outline-none focus:shadow-ring" required />
           </label>
-          <label className="block">
+          <div className="block sm:col-span-2">
             <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-muted">Symbol</span>
-            <select
+            <SymbolPicker
+              key={`${open}-${draft?.id ?? 'new'}-${draft?.symbol ?? ''}`}
+              holdings={holdings}
               value={symbol}
-              onChange={(e) => {
-                const next = e.target.value
-                const holding = holdings.find((row) => row.symbol === next)
-                setSymbol(next)
-                if (holding) setPrice(holding.currentPrice)
+              name={name}
+              sector={sector}
+              onChange={(choice) => {
+                setSymbol(choice.symbol)
+                setName(choice.name)
+                setSector(choice.sector)
+                const holding = holdings.find((row) => row.symbol === choice.symbol)
+                if (holding && !editing) setPrice(holding.currentPrice)
               }}
-              className="h-11 w-full rounded-sm border border-border-strong bg-raised px-3 text-fg outline-none focus:shadow-ring"
-            >
-              {holdings.map((row) => (
-                <option key={row.symbol} value={row.symbol}>{row.symbol}</option>
-              ))}
-            </select>
-          </label>
+            />
+            {sector ? <span className="sr-only">{catalogType(sector)}</span> : null}
+          </div>
           <label className="block">
             <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-muted">Type</span>
             <select value={tradeType} onChange={(e) => setTradeType(e.target.value as 'BUY' | 'SELL')} className="h-11 w-full rounded-sm border border-border-strong bg-raised px-3 text-fg outline-none focus:shadow-ring">
@@ -130,7 +154,7 @@ export function AddTradeModal({ open, holdings, draft, busy, onClose, onSubmit }
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save trade'}</Button>
+          <Button type="submit" disabled={busy}>{busy ? 'Saving…' : editing ? 'Update trade' : 'Save trade'}</Button>
         </div>
       </form>
     </Modal>

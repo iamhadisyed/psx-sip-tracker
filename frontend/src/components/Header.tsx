@@ -1,4 +1,4 @@
-import { PencilLine, Plus, RefreshCw, Wallet } from 'lucide-react'
+import { LogOut, PencilLine, Plus, RefreshCw, Trash2, Wallet } from 'lucide-react'
 import { Button } from './ui/Button'
 import { ThemeToggle } from './ThemeToggle'
 
@@ -12,6 +12,8 @@ interface HeaderProps {
   onAddDividend: () => void
   onPreviewLogin?: () => void
   onLogout?: () => void
+  onResetData?: () => void
+  hasPortfolioData: boolean
 }
 
 export function Header({
@@ -24,6 +26,8 @@ export function Header({
   onAddDividend,
   onPreviewLogin,
   onLogout,
+  onResetData,
+  hasPortfolioData,
 }: HeaderProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-canvas/80 backdrop-blur">
@@ -61,6 +65,12 @@ export function Header({
               <RefreshCw size={16} strokeWidth={1.75} className={fetching ? 'animate-spin' : ''} />
               Fetch Latest Rates
             </Button>
+            {!mockMode && onLogout ? (
+              <Button variant="secondary" onClick={onLogout}>
+                <LogOut size={16} strokeWidth={1.75} />
+                Logout
+              </Button>
+            ) : null}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -77,9 +87,10 @@ export function Header({
               Preview login
             </Button>
           ) : null}
-          {!mockMode && onLogout ? (
-            <Button variant="ghost" size="sm" onClick={onLogout}>
-              Sign out
+          {hasPortfolioData && onResetData ? (
+            <Button variant="danger" size="sm" onClick={onResetData}>
+              <Trash2 size={16} strokeWidth={1.75} />
+              Reset Data
             </Button>
           ) : null}
         </div>

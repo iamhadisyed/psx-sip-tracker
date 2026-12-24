@@ -11,25 +11,31 @@ const qtyFmt = new Intl.NumberFormat('en-PK', {
   maximumFractionDigits: 0,
 })
 
+function finite(value: number): number {
+  return Number.isFinite(value) ? value : 0
+}
+
 export function formatPkr(value: number, precise = false): string {
-  const n = precise ? pkrPrecise.format(value) : pkr.format(Math.round(value))
+  const safe = finite(value)
+  const n = precise ? pkrPrecise.format(safe) : pkr.format(Math.round(safe))
   return `PKR ${n}`
 }
 
 export function formatNumber(value: number, digits = 2): string {
-  return value.toLocaleString('en-PK', {
+  return finite(value).toLocaleString('en-PK', {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   })
 }
 
 export function formatQty(value: number): string {
-  return qtyFmt.format(value)
+  return qtyFmt.format(finite(value))
 }
 
 export function formatPct(value: number, digits = 1): string {
-  const sign = value > 0 ? '+' : ''
-  return `${sign}${value.toFixed(digits)}%`
+  const safe = finite(value)
+  const sign = safe > 0 ? '+' : ''
+  return `${sign}${safe.toFixed(digits)}%`
 }
 
 export function formatDate(iso: string): string {

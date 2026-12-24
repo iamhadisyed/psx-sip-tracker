@@ -1,16 +1,30 @@
-import { X } from 'lucide-react'
+import { Pencil, Trash2, X } from 'lucide-react'
 import { formatDate, formatNumber, formatPkr, formatQty, scheduleLabel } from '../lib/format'
-import type { HoldingRow, Trade } from '../types'
+import type { Dividend, HoldingRow, Trade } from '../types'
 import { Badge } from './ui/Badge'
 import { Button } from './ui/Button'
 
 interface StockDrawerProps {
   holding: HoldingRow | null
   trades: Trade[]
+  dividends: Dividend[]
   onClose: () => void
+  onEditTrade: (trade: Trade) => void
+  onDeleteTrade: (trade: Trade) => void
+  onEditDividend: (dividend: Dividend) => void
+  onDeleteDividend: (dividend: Dividend) => void
 }
 
-export function StockDrawer({ holding, trades, onClose }: StockDrawerProps) {
+export function StockDrawer({
+  holding,
+  trades,
+  dividends,
+  onClose,
+  onEditTrade,
+  onDeleteTrade,
+  onEditDividend,
+  onDeleteDividend,
+}: StockDrawerProps) {
   const open = holding !== null
 
   return (
@@ -72,14 +86,14 @@ export function StockDrawer({ holding, trades, onClose }: StockDrawerProps) {
             <div className="flex-1 overflow-y-auto px-5 py-4">
               <h3 className="mb-3 text-[17px] font-semibold text-fg">Buying history</h3>
               <div className="overflow-x-auto rounded-md border border-border">
-                <table className="w-full min-w-[520px] text-sm">
+                <table className="w-full min-w-[560px] text-sm">
                   <thead>
                     <tr className="border-b border-border">
-                      {['Date', 'Qty', 'Price', 'Commission', 'SST', 'Total cost'].map((label) => (
+                      {['Date', 'Qty', 'Price', 'Commission', 'SST', 'Total cost', ''].map((label) => (
                         <th
-                          key={label}
+                          key={label || 'actions'}
                           className={`px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-subtle ${
-                            label === 'Date' ? 'text-start' : 'text-end'
+                            label === 'Date' || label === '' ? 'text-start' : 'text-end'
                           }`}
                         >
                           {label}
@@ -88,7 +102,11 @@ export function StockDrawer({ holding, trades, onClose }: StockDrawerProps) {
                     </tr>
                   </thead>
                   <tbody>
-                    {trades.map((trade) => (
+                    {trades.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-3 py-4 text-sm text-fg-muted">No trades for this symbol.</td>
+                      </tr>
+                    ) : trades.map((trade) => (
                       <tr key={trade.id} className="h-12 border-b border-border last:border-0">
                         <td className="px-3 py-2 text-fg">{formatDate(trade.date)}</td>
                         <td className="tabular whitespace-nowrap px-3 py-2 text-end text-fg">{formatQty(trade.qty)}</td>
@@ -96,11 +114,64 @@ export function StockDrawer({ holding, trades, onClose }: StockDrawerProps) {
                         <td className="tabular whitespace-nowrap px-3 py-2 text-end text-fg">{formatPkr(trade.commission, true)}</td>
                         <td className="tabular whitespace-nowrap px-3 py-2 text-end text-fg">{formatPkr(trade.sst, true)}</td>
                         <td className="tabular whitespace-nowrap px-3 py-2 text-end font-semibold text-fg">{formatPkr(trade.totalCost, true)}</td>
+                        <td className="px-2 py-2">
+                          <div className="flex justify-end gap-1">
+                            <Button variant="ghost" size="sm" aria-label={`Edit trade ${trade.id}`} onClick={() => onEditTrade(trade)}>
+                              <Pencil size={14} strokeWidth={1.75} />
+                            </Button>
+                            <Button variant="ghost" size="sm" aria-label={`Delete trade ${trade.id}`} onClick={() => onDeleteTrade(trade)}>
+                              <Trash2 size={14} strokeWidth={1.75} />
+                            </Button>
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+
+              <h3 className="mb-3 mt-5 text-[17px] font-semibold text-fg">Dividends</h3>
+              <div className="overflow-x-auto rounded-md border border-border">
+                <table className="w-full min-w-[420px] text-sm">
+                  <thead>
+                    <tr className="border-b border-border">
+                      {['Date', 'Net amount', ''].map((label) => (
+                        <th
+                          key={label || 'div-actions'}
+                          className={`px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-subtle ${
+                            label === 'Net amount' ? 'text-end' : 'text-start'
+                          }`}
+                        >
+                          {label}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dividends.length === 0 ? (
+                      <tr>
+                        <td colSpan={3} className="px-3 py-4 text-sm text-fg-muted">No dividends for this symbol.</td>
+                      </tr>
+                    ) : dividends.map((dividend) => (
+                      <tr key={dividend.id} className="h-12 border-b border-border last:border-0">
+                        <td className="px-3 py-2 text-fg">{formatDate(dividend.date)}</td>
+                        <td className="tabular whitespace-nowrap px-3 py-2 text-end font-semibold text-fg">{formatPkr(dividend.total, true)}</td>
+                        <td className="px-2 py-2">
+                          <div className="flex justify-end gap-1">
+                            <Button variant="ghost" size="sm" aria-label={`Edit dividend ${dividend.id}`} onClick={() => onEditDividend(dividend)}>
+                              <Pencil size={14} strokeWidth={1.75} />
+                            </Button>
+                            <Button variant="ghost" size="sm" aria-label={`Delete dividend ${dividend.id}`} onClick={() => onDeleteDividend(dividend)}>
+                              <Trash2 size={14} strokeWidth={1.75} />
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
               <p className="mt-3 text-sm text-fg-muted">
                 Schedule: {scheduleLabel(holding.schedule)}. Last fill {holding.lastBuyDate ? formatDate(holding.lastBuyDate) : '—'}.
                 KTrade Classic fees use PKR 0.03/share at or below PKR 20, otherwise 0.15% of traded value, plus 15% SST.

@@ -4,6 +4,7 @@ import {
   mockInstruments,
   mockTrades,
 } from '../data/mockPortfolio'
+import { catalogType, normalizeTicker, psxCatalogBySymbol } from '../data/psxCatalog'
 import { ktradeFees } from './fees'
 import { buildPortfolio } from './portfolio'
 import type { Dividend, Instrument, ScheduleFrequency, Trade } from '../types'
@@ -123,14 +124,14 @@ export const mockStore = {
           id: trade.id,
           date: trade.date,
           symbol: trade.symbol,
-          trade_type: 'BUY',
+          trade_type: trade.tradeType || 'BUY',
           quantity: trade.qty,
           price_pkr: trade.price,
           commission_pkr: trade.commission,
           sst_pkr: trade.sst,
           total_cost_pkr: trade.totalCost,
           broker: 'KTrade',
-          notes: '',
+          notes: trade.notes || '',
         })),
       dividends: state.dividends
         .filter((row) => row.symbol === normalized)
@@ -139,7 +140,7 @@ export const mockStore = {
           date: row.date,
           symbol: row.symbol,
           net_amount_pkr: row.total,
-          notes: '',
+          notes: row.notes || '',
         })),
       schedules: state.schedules.filter((row) => row.symbol === normalized),
     }
@@ -161,18 +162,26 @@ export const mockStore = {
 
   addTrade(input: {
     symbol: string
+    name?: string
+    sector?: string
     trade_type?: string
     quantity: number
     price_pkr: number
     date?: string
     notes?: string
   }) {
-    const symbol = input.symbol.toUpperCase()
+    const symbol = normalizeTicker(input.symbol)
     const qty = input.quantity
     const price = input.price_pkr
     const fees = ktradeFees(qty, price)
     const tradeType = (input.trade_type || 'BUY').toUpperCase()
     const totalCost = tradeType === 'SELL' ? qty * price - fees.totalFee : qty * price + fees.totalFee
+    mockStore.upsertHolding({
+      symbol,
+      name: input.name,
+      sector: input.sector,
+      price,
+    })
     const trade: Trade = {
       id: `local-${symbol}-${Date.now()}`,
       symbol,
@@ -182,6 +191,8 @@ export const mockStore = {
       commission: fees.commission,
       sst: fees.sst,
       totalCost,
+      tradeType: tradeType === 'SELL' ? 'SELL' : 'BUY',
+      notes: input.notes || '',
     }
     state.trades = [...state.trades, trade]
     const schedule = state.schedules.find((row) => row.symbol === symbol)
@@ -207,14 +218,17 @@ export const mockStore = {
     }
   },
 
-  addDividend(input: { symbol: string; net_amount_pkr: number; date?: string; notes?: string }) {
+  addDividend(input: { symbol: string; name?: string; sector?: string; net_amount_pkr: number; date?: string; notes?: string }) {
+    const symbol = normalizeTicker(input.symbol)
+    mockStore.upsertHolding({ symbol, name: input.name, sector: input.sector })
     const dividend: Dividend = {
-      id: `d-${input.symbol.toLowerCase()}-${Date.now()}`,
-      symbol: input.symbol.toUpperCase(),
+      id: `d-${symbol.toLowerCase()}-${Date.now()}`,
+      symbol,
       date: input.date || todayIso(),
       amountPerShare: 0,
       shares: 0,
       total: input.net_amount_pkr,
+      notes: input.notes || '',
     }
     state.dividends = [...state.dividends, dividend]
     return {
@@ -267,5 +281,110 @@ export const mockStore = {
   triggerPriceRefresh() {
     state.pricesUpdatedAt = nowIso()
     return { ok: true as const, triggered_at: state.pricesUpdatedAt, github_status: 204 }
+  },
+
+  updateTrade(input: {
+    id: string
+    date: string
+    symbol: string
+    name?: string
+    sector?: string
+    side: 'BUY' | 'SELL'
+    qty: number
+    price: number
+    notes?: string
+  }) {
+    const index = state.trades.findIndex((trade) => trade.id === input.id)
+    if (index === -1) throw new Error('Trade not found.')
+    const symbol = normalizeTicker(input.symbol)
+    mockStore.upsertHolding({ symbol, name: input.name, sector: input.sector, price: input.price })
+    const fees = ktradeFees(input.qty, input.price)
+    const totalCost = input.side === 'SELL' ? input.qty * input.price - fees.totalFee : input.qty * input.price + fees.totalFee
+    const next: Trade = {
+      ...state.trades[index],
+      date: input.date,
+      symbol,
+      qty: input.qty,
+      price: input.price,
+      commission: fees.commission,
+      sst: fees.sst,
+      totalCost,
+      tradeType: input.side,
+      notes: input.notes || '',
+    }
+    state.trades = state.trades.map((trade, i) => (i === index ? next : trade))
+    return { ok: true as const, trade: next }
+  },
+
+  deleteTrade(id: string) {
+    const before = state.trades.length
+    state.trades = state.trades.filter((trade) => trade.id !== id)
+    if (state.trades.length === before) throw new Error('Trade not found.')
+    return { ok: true as const, deleted: id }
+  },
+
+  updateDividend(input: {
+    id: string
+    date: string
+    symbol: string
+    net_amount_pkr: number
+    notes?: string
+  }) {
+    const index = state.dividends.findIndex((row) => row.id === input.id)
+    if (index === -1) throw new Error('Dividend not found.')
+    const next: Dividend = {
+      ...state.dividends[index],
+      date: input.date,
+      symbol: input.symbol.toUpperCase(),
+      total: input.net_amount_pkr,
+      notes: input.notes || '',
+    }
+    state.dividends = state.dividends.map((row, i) => (i === index ? next : row))
+    return { ok: true as const, dividend: next }
+  },
+
+  deleteDividend(id: string) {
+    const before = state.dividends.length
+    state.dividends = state.dividends.filter((row) => row.id !== id)
+    if (state.dividends.length === before) throw new Error('Dividend not found.')
+    return { ok: true as const, deleted: id }
+  },
+
+  resetPortfolio() {
+    state.instruments = []
+    state.trades = []
+    state.dividends = []
+    state.schedules = []
+    state.pricesUpdatedAt = nowIso()
+    return { ok: true as const, message: 'Portfolio data cleared. Config was left unchanged.' }
+  },
+
+  upsertHolding(input: { symbol: string; name?: string; sector?: string; target_pct?: number; price?: number }) {
+    const symbol = normalizeTicker(input.symbol)
+    const catalog = psxCatalogBySymbol.get(symbol)
+    const name = (input.name || catalog?.name || symbol).trim()
+    const sector = (input.sector || catalog?.sector || 'Uncategorized').trim()
+    const existing = state.instruments.find((row) => row.symbol === symbol)
+    if (existing) {
+      existing.name = name || existing.name
+      existing.category = sector || existing.category
+      existing.type = catalogType(existing.category)
+      if (input.target_pct !== undefined) existing.targetPct = input.target_pct
+      if (input.price && input.price > 0) existing.currentPrice = input.price
+    } else {
+      state.instruments = [
+        ...state.instruments,
+        {
+          symbol,
+          name,
+          type: catalogType(sector),
+          category: sector,
+          targetPct: input.target_pct ?? 0,
+          currentPrice: input.price && input.price > 0 ? input.price : 0,
+          schedule: 'MONTHLY',
+        },
+      ]
+    }
+    return { ok: true as const, symbol }
   },
 }

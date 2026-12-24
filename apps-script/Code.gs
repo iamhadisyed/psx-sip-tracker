@@ -136,7 +136,13 @@ function handleRequest_(e, method) {
     if (action === 'dashboard') return json_(dashboard_());
     if (action === 'stock_details') return json_(stockDetails_(payload));
     if (action === 'add_trade') return json_(addTrade_(payload));
+    if (action === 'update_trade') return json_(updateTrade_(payload));
+    if (action === 'delete_trade') return json_(deleteTrade_(payload));
     if (action === 'add_dividend') return json_(addDividend_(payload));
+    if (action === 'update_dividend') return json_(updateDividend_(payload));
+    if (action === 'delete_dividend') return json_(deleteDividend_(payload));
+    if (action === 'reset_portfolio') return json_(resetPortfolio_());
+    if (action === 'upsert_holding') return json_(upsertHolding_(payload));
     if (action === 'update_config') return json_(updateConfig_(payload));
     if (action === 'heartbeat') return json_(heartbeat_());
     if (action === 'trigger_price_refresh') return json_(triggerPriceRefresh_());
@@ -274,6 +280,7 @@ function addTrade_(payload) {
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
+    ensureHoldingAndPrice_(symbol, payload.name, payload.sector, price);
     appendRow_('Trades', [
       id,
       date,
@@ -315,6 +322,96 @@ function addTrade_(payload) {
   }
 }
 
+function tradeFields_(payload) {
+  var symbol = normalizeSymbol_(payload.symbol);
+  var tradeType = String(payload.side || payload.trade_type || 'BUY').toUpperCase();
+  var quantity = toNumber_(payload.qty != null ? payload.qty : payload.quantity, 0);
+  var price = toNumber_(payload.price != null ? payload.price : payload.price_pkr, 0);
+  var date = String(payload.date || todayIso_());
+  var notes = String(payload.notes || '');
+
+  if (!symbol) throw httpError_(400, 'Missing symbol.');
+  if (tradeType !== 'BUY' && tradeType !== 'SELL') throw httpError_(400, 'side must be BUY or SELL.');
+  if (quantity <= 0) throw httpError_(400, 'qty must be greater than 0.');
+  if (price <= 0) throw httpError_(400, 'price must be greater than 0.');
+
+  var fees = ktradeFees_(quantity, price);
+  var gross = quantity * price;
+  var totalCost = tradeType === 'BUY' ? gross + fees.totalFee : gross - fees.totalFee;
+  return {
+    symbol: symbol,
+    tradeType: tradeType,
+    quantity: quantity,
+    price: price,
+    date: date,
+    notes: notes,
+    commission: round_(fees.commission, 4),
+    sst: round_(fees.sst, 4),
+    totalCost: round_(totalCost, 4)
+  };
+}
+
+function updateTrade_(payload) {
+  var id = String(payload.id || '').trim();
+  if (!id) throw httpError_(400, 'Missing trade id.');
+  var fields = tradeFields_(payload);
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var sheetRow = findSheetRowById_('Trades', id);
+    if (sheetRow === -1) throw httpError_(404, 'Trade not found: ' + id);
+    ensureHoldingAndPrice_(fields.symbol, payload.name, payload.sector, fields.price);
+    getSheet_('Trades').getRange(sheetRow, 1, 1, 11).setValues([[
+      id,
+      fields.date,
+      fields.symbol,
+      fields.tradeType,
+      fields.quantity,
+      fields.price,
+      fields.commission,
+      fields.sst,
+      fields.totalCost,
+      'KTrade',
+      fields.notes
+    ]]);
+    return {
+      ok: true,
+      trade: {
+        id: id,
+        date: fields.date,
+        symbol: fields.symbol,
+        trade_type: fields.tradeType,
+        quantity: fields.quantity,
+        price_pkr: fields.price,
+        commission_pkr: fields.commission,
+        sst_pkr: fields.sst,
+        total_cost_pkr: fields.totalCost,
+        broker: 'KTrade',
+        notes: fields.notes
+      }
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteTrade_(payload) {
+  var id = String(payload.id || '').trim();
+  if (!id) throw httpError_(400, 'Missing trade id.');
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var sheetRow = findSheetRowById_('Trades', id);
+    if (sheetRow === -1) throw httpError_(404, 'Trade not found: ' + id);
+    getSheet_('Trades').deleteRow(sheetRow);
+    return { ok: true, deleted: id };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function addDividend_(payload) {
   var symbol = normalizeSymbol_(payload.symbol);
   var amount = toNumber_(payload.net_amount_pkr, 0);
@@ -324,11 +421,105 @@ function addDividend_(payload) {
   if (amount <= 0) throw httpError_(400, 'net_amount_pkr must be greater than 0.');
 
   var id = String(payload.id || ('d-' + symbol.toLowerCase() + '-' + Utilities.getUuid().slice(0, 8)));
+  ensureHoldingAndPrice_(symbol, payload.name, payload.sector, 0);
   appendRow_('Dividends', [id, date, symbol, amount, notes]);
   return {
     ok: true,
     dividend: { id: id, date: date, symbol: symbol, net_amount_pkr: amount, notes: notes }
   };
+}
+
+function updateDividend_(payload) {
+  var id = String(payload.id || '').trim();
+  var symbol = normalizeSymbol_(payload.symbol);
+  var amount = toNumber_(payload.net_amount_pkr, 0);
+  var date = String(payload.date || todayIso_());
+  var notes = String(payload.notes || '');
+  if (!id) throw httpError_(400, 'Missing dividend id.');
+  if (!symbol) throw httpError_(400, 'Missing symbol.');
+  if (amount <= 0) throw httpError_(400, 'net_amount_pkr must be greater than 0.');
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var sheetRow = findSheetRowById_('Dividends', id);
+    if (sheetRow === -1) throw httpError_(404, 'Dividend not found: ' + id);
+    getSheet_('Dividends').getRange(sheetRow, 1, 1, 5).setValues([[id, date, symbol, amount, notes]]);
+    return {
+      ok: true,
+      dividend: { id: id, date: date, symbol: symbol, net_amount_pkr: amount, notes: notes }
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteDividend_(payload) {
+  var id = String(payload.id || '').trim();
+  if (!id) throw httpError_(400, 'Missing dividend id.');
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var sheetRow = findSheetRowById_('Dividends', id);
+    if (sheetRow === -1) throw httpError_(404, 'Dividend not found: ' + id);
+    getSheet_('Dividends').deleteRow(sheetRow);
+    return { ok: true, deleted: id };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function resetPortfolio_() {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    ['Holdings', 'Trades', 'Dividends', 'Schedules', 'Prices'].forEach(function (name) {
+      clearDataRows_(name);
+    });
+    return { ok: true, message: 'Portfolio data cleared. Config was left unchanged.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function upsertHolding_(payload) {
+  var symbol = normalizeSymbol_(payload.symbol);
+  if (!symbol) throw httpError_(400, 'Missing symbol.');
+  var name = String(payload.name || '').trim();
+  var sector = String(payload.sector || '').trim();
+  var targetPct = payload.target_pct !== undefined && payload.target_pct !== ''
+    ? toNumber_(payload.target_pct, 0)
+    : null;
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    ensureHoldingAndPrice_(symbol, name, sector, 0);
+    var holdings = readTable_('Holdings');
+    var index = findRowIndex_(holdings, 'symbol', symbol);
+    if (index !== -1) {
+      var sheet = getSheet_('Holdings');
+      if (sector) sheet.getRange(index + 2, 3).setValue(sector);
+      if (targetPct !== null) sheet.getRange(index + 2, 4).setValue(targetPct);
+      if (name) sheet.getRange(index + 2, 5).setValue(name);
+      var sectorUpper = sector.toUpperCase();
+      if (sectorUpper.indexOf('ETF') !== -1 || sectorUpper.indexOf('REIT') !== -1 || sectorUpper.indexOf('EXCHANGE TRADED') !== -1) {
+        sheet.getRange(index + 2, 2).setValue('ETF');
+      }
+    }
+    return {
+      ok: true,
+      holding: {
+        symbol: symbol,
+        name: name,
+        sector: sector,
+        target_pct: targetPct
+      }
+    };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function updateConfig_(payload) {
@@ -773,6 +964,23 @@ function appendRow_(name, values) {
   getSheet_(name).appendRow(values);
 }
 
+function findSheetRowById_(sheetName, id) {
+  var sheet = getSheet_(sheetName);
+  var values = sheet.getDataRange().getValues();
+  for (var i = 1; i < values.length; i++) {
+    if (String(values[i][0]) === String(id)) return i + 1;
+  }
+  return -1;
+}
+
+function clearDataRows_(sheetName) {
+  var sheet = getSheet_(sheetName);
+  var lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    sheet.deleteRows(2, lastRow - 1);
+  }
+}
+
 function getSheet_(name) {
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
   if (!sheet) throw httpError_(500, 'Missing sheet: ' + name + '. Run setupSheets() first.');
@@ -823,7 +1031,29 @@ function compareDateThenId_(a, b) {
 }
 
 function normalizeSymbol_(value) {
-  return String(value || '').trim().toUpperCase();
+  return String(value || '').replace(/\s+/g, '').toUpperCase();
+}
+
+function ensureHoldingAndPrice_(symbol, name, sector, price) {
+  var normalized = normalizeSymbol_(symbol);
+  if (!normalized) return;
+
+  var holdings = readTable_('Holdings');
+  var holdingIndex = findRowIndex_(holdings, 'symbol', normalized);
+  var displayName = String(name || '').trim() || normalized;
+  var displaySector = String(sector || '').trim() || 'Uncategorized';
+  var sectorUpper = displaySector.toUpperCase();
+  var type = (sectorUpper.indexOf('ETF') !== -1 || sectorUpper.indexOf('REIT') !== -1 || sectorUpper.indexOf('EXCHANGE TRADED') !== -1) ? 'ETF' : 'Stock';
+
+  if (holdingIndex === -1) {
+    appendRow_('Holdings', [normalized, type, displaySector, 0, displayName]);
+  }
+
+  var prices = readTable_('Prices');
+  var priceIndex = findRowIndex_(prices, 'symbol', normalized);
+  if (priceIndex === -1) {
+    appendRow_('Prices', [normalized, toNumber_(price, 0), 0, nowIso_()]);
+  }
 }
 
 function toNumber_(value, fallback) {

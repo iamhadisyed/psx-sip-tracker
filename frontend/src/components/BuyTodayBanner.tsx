@@ -6,10 +6,33 @@ import { Button } from './ui/Button'
 
 interface BuyTodayBannerProps {
   signals: BuySignal[]
+  emptyHoldings?: boolean
   onLogBuy: (signal: BuySignal) => void
+  onAddTrade?: () => void
 }
 
-export function BuyTodayBanner({ signals, onLogBuy }: BuyTodayBannerProps) {
+export function BuyTodayBanner({ signals, emptyHoldings = false, onLogBuy, onAddTrade }: BuyTodayBannerProps) {
+  if (emptyHoldings) {
+    return (
+      <section className="rounded-lg border border-border bg-surface p-5 shadow-highlight">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-md bg-accent-soft text-accent">
+              <BellRing size={18} strokeWidth={1.75} />
+            </div>
+            <div>
+              <h2 className="text-[17px] font-semibold text-fg">Buy Today</h2>
+              <p className="text-sm text-fg-muted">No holdings yet — click Log Buy to add your first trade</p>
+            </div>
+          </div>
+          {onAddTrade ? (
+            <Button size="sm" onClick={onAddTrade}>Log Buy</Button>
+          ) : null}
+        </div>
+      </section>
+    )
+  }
+
   if (signals.length === 0) {
     return (
       <section className="rounded-lg border border-border bg-surface p-5 shadow-highlight">
@@ -19,7 +42,7 @@ export function BuyTodayBanner({ signals, onLogBuy }: BuyTodayBannerProps) {
           </div>
           <div>
             <h2 className="text-[17px] font-semibold text-fg">Buy Today</h2>
-            <p className="text-sm text-fg-muted">No underweight names need a buy on this mock book.</p>
+            <p className="text-sm text-fg-muted">No underweight names need a buy on this book.</p>
           </div>
         </div>
       </section>

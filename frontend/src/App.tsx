@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AddDividendModal } from './components/AddDividendModal'
+import { AddDividendModal, type DividendDraft } from './components/AddDividendModal'
 import { AddTradeModal, type TradeDraft } from './components/AddTradeModal'
 import { BuyTodayBanner } from './components/BuyTodayBanner'
+import { ConfirmModal } from './components/ConfirmModal'
 import { Header } from './components/Header'
 import { HoldingsTable } from './components/HoldingsTable'
 import { KpiCards } from './components/KpiCards'
@@ -14,21 +15,27 @@ import {
   addTrade,
   ApiError,
   clearStoredToken,
+  deleteDividend,
+  deleteTrade,
   getDashboard,
   getStockDetails,
   getStoredToken,
   heartbeat,
   isMockMode,
+  resetPortfolio,
   triggerPriceRefresh,
   updateConfig,
+  updateDividend,
   updatePrices,
+  updateTrade,
 } from './lib/api'
-import { mapApiTrade, mapDashboard } from './lib/dashboardMap'
+import { mapApiDividend, mapApiTrade, mapDashboard } from './lib/dashboardMap'
 import { topBuySignals } from './lib/portfolio'
-import type { BuySignal, HoldingRow, Trade } from './types'
+import type { BuySignal, Dividend, HoldingRow, Trade } from './types'
 
 const POLL_MS = 10_000
 const POLL_LIMIT_MS = 90_000
+const RESET_MESSAGE = 'This clears all Trades, Dividends, Holdings, Schedules, and Prices. Your password and settings are preserved.'
 
 function sleep(ms: number) {
   return new Promise((resolve) => window.setTimeout(resolve, ms))
@@ -48,6 +55,7 @@ export default function App() {
   })
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null)
   const [selectedTrades, setSelectedTrades] = useState<Trade[]>([])
+  const [selectedDividends, setSelectedDividends] = useState<Dividend[]>([])
   const [status, setStatus] = useState(isMockMode ? 'Updated just now (Mock)' : 'Waiting for rates')
   const [fetching, setFetching] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -56,25 +64,40 @@ export default function App() {
   const [tradeOpen, setTradeOpen] = useState(false)
   const [dividendOpen, setDividendOpen] = useState(false)
   const [pricesOpen, setPricesOpen] = useState(false)
+  const [resetOpen, setResetOpen] = useState(false)
   const [tradeDraft, setTradeDraft] = useState<TradeDraft | null>(null)
+  const [dividendDraft, setDividendDraft] = useState<DividendDraft | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<{ kind: 'trade' | 'dividend'; id: string; label: string } | null>(null)
   const sipTimer = useRef<number | null>(null)
 
   const signals = useMemo(() => topBuySignals(holdings, 3), [holdings])
   const selectedHolding = holdings.find((row) => row.symbol === selectedSymbol) ?? null
+  const hasPortfolioData = holdings.length > 0 || kpis.totalInvested > 0 || kpis.dividendsReceived > 0
 
   const applyDashboard = useCallback(async () => {
     const data = await getDashboard()
     const mapped = mapDashboard(data)
     setHoldings(mapped.holdings)
-    setMonthlySip(mapped.kpis.monthly_sip_pkr)
+    setMonthlySip(Number.isFinite(mapped.kpis.monthly_sip_pkr) ? mapped.kpis.monthly_sip_pkr : 0)
     setInstallments(mapped.kpis.installments_per_month || 2)
     setKpis({
-      totalInvested: mapped.kpis.total_invested,
-      marketValue: mapped.kpis.market_value,
-      unrealizedPnl: mapped.kpis.unrealized_pnl,
-      dividendsReceived: mapped.kpis.total_dividends,
+      totalInvested: mapped.kpis.total_invested || 0,
+      marketValue: mapped.kpis.market_value || 0,
+      unrealizedPnl: mapped.kpis.unrealized_pnl || 0,
+      dividendsReceived: mapped.kpis.total_dividends || 0,
     })
     return mapped
+  }, [])
+
+  const refreshDetails = useCallback(async (symbol: string | null) => {
+    if (!symbol) {
+      setSelectedTrades([])
+      setSelectedDividends([])
+      return
+    }
+    const details = await getStockDetails(symbol)
+    setSelectedTrades(details.trades.map(mapApiTrade).sort((a, b) => b.date.localeCompare(a.date)))
+    setSelectedDividends(details.dividends.map(mapApiDividend).sort((a, b) => b.date.localeCompare(a.date)))
   }, [])
 
   const handleAuthFailure = useCallback((err: unknown) => {
@@ -107,16 +130,13 @@ export default function App() {
   }, [needsLogin, previewLogin, loadDashboard])
 
   useEffect(() => {
-    if (!selectedSymbol) {
-      setSelectedTrades([])
-      return
-    }
-    void getStockDetails(selectedSymbol)
-      .then((details) => {
-        setSelectedTrades(details.trades.map(mapApiTrade).sort((a, b) => b.date.localeCompare(a.date)))
-      })
-      .catch(handleAuthFailure)
-  }, [selectedSymbol, handleAuthFailure])
+    void refreshDetails(selectedSymbol).catch(handleAuthFailure)
+  }, [selectedSymbol, refreshDetails, handleAuthFailure])
+
+  async function refreshAfterMutation() {
+    await applyDashboard()
+    await refreshDetails(selectedSymbol)
+  }
 
   async function handleFetchRates() {
     setFetching(true)
@@ -166,6 +186,26 @@ export default function App() {
     setTradeOpen(true)
   }
 
+  function handleLogout() {
+    clearStoredToken()
+    setNeedsLogin(true)
+    setPreviewLogin(false)
+    setSelectedSymbol(null)
+    setSelectedTrades([])
+    setSelectedDividends([])
+    setTradeOpen(false)
+    setDividendOpen(false)
+    setPricesOpen(false)
+    setResetOpen(false)
+    setTradeDraft(null)
+    setDividendDraft(null)
+    setPendingDelete(null)
+    setNotice(null)
+    setError(null)
+    setFetching(false)
+    setSaving(false)
+  }
+
   function handleSipChange(value: number) {
     setMonthlySip(value)
     if (sipTimer.current) window.clearTimeout(sipTimer.current)
@@ -209,12 +249,14 @@ export default function App() {
           setTradeDraft(null)
           setTradeOpen(true)
         }}
-        onAddDividend={() => setDividendOpen(true)}
-        onPreviewLogin={() => setPreviewLogin(true)}
-        onLogout={() => {
-          clearStoredToken()
-          setNeedsLogin(true)
+        onAddDividend={() => {
+          setDividendDraft(null)
+          setDividendOpen(true)
         }}
+        onPreviewLogin={() => setPreviewLogin(true)}
+        onLogout={handleLogout}
+        onResetData={() => setResetOpen(true)}
+        hasPortfolioData={hasPortfolioData}
       />
       <main className="mx-auto flex max-w-[1440px] flex-col gap-5 px-4 py-6 lg:px-8">
         {notice ? (
@@ -227,7 +269,15 @@ export default function App() {
             {error}
           </p>
         ) : null}
-        <BuyTodayBanner signals={signals} onLogBuy={handleLogBuy} />
+        <BuyTodayBanner
+          signals={signals}
+          emptyHoldings={holdings.length === 0}
+          onLogBuy={handleLogBuy}
+          onAddTrade={() => {
+            setTradeDraft(null)
+            setTradeOpen(true)
+          }}
+        />
         <SipHeader monthlySip={monthlySip} installments={installments} onMonthlySipChange={handleSipChange} />
         <KpiCards
           totalInvested={kpis.totalInvested}
@@ -244,7 +294,36 @@ export default function App() {
       <StockDrawer
         holding={selectedHolding}
         trades={selectedTrades}
+        dividends={selectedDividends}
         onClose={() => setSelectedSymbol(null)}
+        onEditTrade={(trade) => {
+          setTradeDraft({
+            id: trade.id,
+            symbol: trade.symbol,
+            quantity: trade.qty,
+            price: trade.price,
+            date: trade.date,
+            tradeType: trade.tradeType || 'BUY',
+            notes: trade.notes || '',
+          })
+          setTradeOpen(true)
+        }}
+        onDeleteTrade={(trade) => {
+          setPendingDelete({ kind: 'trade', id: trade.id, label: `${trade.qty} ${trade.symbol} on ${trade.date}` })
+        }}
+        onEditDividend={(dividend) => {
+          setDividendDraft({
+            id: dividend.id,
+            symbol: dividend.symbol,
+            amount: dividend.total,
+            date: dividend.date,
+            notes: dividend.notes || '',
+          })
+          setDividendOpen(true)
+        }}
+        onDeleteDividend={(dividend) => {
+          setPendingDelete({ kind: 'dividend', id: dividend.id, label: `${dividend.symbol} ${dividend.total}` })
+        }}
       />
       <AddTradeModal
         open={tradeOpen}
@@ -255,10 +334,25 @@ export default function App() {
         onSubmit={async (input) => {
           setSaving(true)
           try {
-            await addTrade(input)
-            await applyDashboard()
+            if (input.id) {
+              await updateTrade({
+                id: input.id,
+                date: input.date,
+                symbol: input.symbol,
+                name: input.name,
+                sector: input.sector,
+                side: input.trade_type,
+                qty: input.quantity,
+                price: input.price_pkr,
+                notes: input.notes,
+              })
+              setNotice(`Updated trade ${input.symbol}.`)
+            } else {
+              await addTrade(input)
+              setNotice(`Saved ${input.trade_type} ${input.quantity} ${input.symbol} @ ${input.price_pkr.toFixed(2)}.`)
+            }
+            await refreshAfterMutation()
             setTradeOpen(false)
-            setNotice(`Saved ${input.trade_type} ${input.quantity} ${input.symbol} @ ${input.price_pkr.toFixed(2)}.`)
           } finally {
             setSaving(false)
           }
@@ -267,15 +361,27 @@ export default function App() {
       <AddDividendModal
         open={dividendOpen}
         holdings={holdings}
+        draft={dividendDraft}
         busy={saving}
         onClose={() => setDividendOpen(false)}
         onSubmit={async (input) => {
           setSaving(true)
           try {
-            await addDividend(input)
-            await applyDashboard()
+            if (input.id) {
+              await updateDividend({
+                id: input.id,
+                date: input.date,
+                symbol: input.symbol,
+                net_amount_pkr: input.net_amount_pkr,
+                notes: input.notes,
+              })
+              setNotice(`Updated dividend ${input.symbol}.`)
+            } else {
+              await addDividend(input)
+              setNotice(`Saved dividend ${input.symbol} ${input.net_amount_pkr.toFixed(2)}.`)
+            }
+            await refreshAfterMutation()
             setDividendOpen(false)
-            setNotice(`Saved dividend ${input.symbol} ${input.net_amount_pkr.toFixed(2)}.`)
           } finally {
             setSaving(false)
           }
@@ -298,6 +404,57 @@ export default function App() {
           } finally {
             setSaving(false)
           }
+        }}
+      />
+      <ConfirmModal
+        open={resetOpen}
+        title="Reset Data"
+        message={RESET_MESSAGE}
+        confirmLabel="Clear portfolio"
+        danger
+        busy={saving}
+        onClose={() => setResetOpen(false)}
+        onConfirm={() => {
+          void (async () => {
+            setSaving(true)
+            try {
+              await resetPortfolio()
+              setSelectedSymbol(null)
+              await applyDashboard()
+              setResetOpen(false)
+              setNotice('Portfolio data cleared. Password and settings were preserved.')
+            } catch (err) {
+              handleAuthFailure(err)
+            } finally {
+              setSaving(false)
+            }
+          })()
+        }}
+      />
+      <ConfirmModal
+        open={pendingDelete !== null}
+        title={pendingDelete?.kind === 'dividend' ? 'Delete dividend' : 'Delete trade'}
+        message={`Delete ${pendingDelete?.label ?? 'this row'}? This cannot be undone.`}
+        confirmLabel="Delete"
+        danger
+        busy={saving}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (!pendingDelete) return
+          void (async () => {
+            setSaving(true)
+            try {
+              if (pendingDelete.kind === 'trade') await deleteTrade(pendingDelete.id)
+              else await deleteDividend(pendingDelete.id)
+              await refreshAfterMutation()
+              setPendingDelete(null)
+              setNotice(pendingDelete.kind === 'trade' ? 'Trade deleted.' : 'Dividend deleted.')
+            } catch (err) {
+              handleAuthFailure(err)
+            } finally {
+              setSaving(false)
+            }
+          })()
         }}
       />
     </div>

@@ -24,6 +24,9 @@ export function HoldingsTable({ holdings, selectedSymbol, onSelect }: HoldingsTa
         </div>
         <p className="text-sm text-fg-muted">{holdings.length} names</p>
       </div>
+      {holdings.length === 0 ? (
+        <p className="px-5 py-8 text-sm text-fg-muted">No holdings yet — click Log Buy to add your first trade</p>
+      ) : (
       <div className="overflow-x-auto">
         <table className="min-w-[1280px] w-full border-collapse text-sm">
           <thead>
@@ -106,6 +109,7 @@ export function HoldingsTable({ holdings, selectedSymbol, onSelect }: HoldingsTa
           </tbody>
         </table>
       </div>
+      )}
     </section>
   )
 }

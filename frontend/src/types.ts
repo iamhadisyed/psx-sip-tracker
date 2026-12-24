@@ -11,6 +11,8 @@ export interface Trade {
   commission: number
   sst: number
   totalCost: number
+  tradeType?: 'BUY' | 'SELL'
+  notes?: string
 }
 
 export interface Instrument {
@@ -30,6 +32,7 @@ export interface Dividend {
   amountPerShare: number
   shares: number
   total: number
+  notes?: string
 }
 
 export interface HoldingRow {

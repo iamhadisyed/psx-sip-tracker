@@ -3,19 +3,29 @@ import type { HoldingRow } from '../types'
 import { Modal } from './Modal'
 import { Button } from './ui/Button'
 
+export interface DividendDraft {
+  id?: string
+  symbol: string
+  amount: number
+  date?: string
+  notes?: string
+}
+
 interface AddDividendModalProps {
   open: boolean
   holdings: HoldingRow[]
+  draft?: DividendDraft | null
   busy: boolean
   onClose: () => void
-  onSubmit: (input: { symbol: string; net_amount_pkr: number; date: string; notes: string }) => Promise<void>
+  onSubmit: (input: { id?: string; symbol: string; net_amount_pkr: number; date: string; notes: string }) => Promise<void>
 }
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10)
 }
 
-export function AddDividendModal({ open, holdings, busy, onClose, onSubmit }: AddDividendModalProps) {
+export function AddDividendModal({ open, holdings, draft, busy, onClose, onSubmit }: AddDividendModalProps) {
+  const editing = Boolean(draft?.id)
   const [symbol, setSymbol] = useState(holdings[0]?.symbol ?? '')
   const [amount, setAmount] = useState(0)
   const [date, setDate] = useState(todayIso())
@@ -24,25 +34,31 @@ export function AddDividendModal({ open, holdings, busy, onClose, onSubmit }: Ad
 
   useEffect(() => {
     if (!open) return
-    setSymbol(holdings[0]?.symbol ?? '')
-    setAmount(0)
-    setDate(todayIso())
-    setNotes('')
+    setSymbol(draft?.symbol || holdings[0]?.symbol || '')
+    setAmount(draft?.amount || 0)
+    setDate(draft?.date || todayIso())
+    setNotes(draft?.notes || '')
     setError(null)
-  }, [open, holdings])
+  }, [open, holdings, draft])
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setError(null)
     try {
-      await onSubmit({ symbol, net_amount_pkr: amount, date, notes })
+      await onSubmit({
+        id: draft?.id,
+        symbol: symbol.trim().toUpperCase(),
+        net_amount_pkr: amount,
+        date,
+        notes,
+      })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save dividend.')
     }
   }
 
   return (
-    <Modal open={open} title="Add Dividend" onClose={onClose}>
+    <Modal open={open} title={editing ? 'Edit Dividend' : 'Add Dividend'} onClose={onClose}>
       <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
         <label className="block">
           <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-muted">Date</span>
@@ -50,11 +66,20 @@ export function AddDividendModal({ open, holdings, busy, onClose, onSubmit }: Ad
         </label>
         <label className="block">
           <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-muted">Symbol</span>
-          <select value={symbol} onChange={(e) => setSymbol(e.target.value)} className="h-11 w-full rounded-sm border border-border-strong bg-raised px-3 text-fg outline-none focus:shadow-ring">
-            {holdings.map((row) => (
-              <option key={row.symbol} value={row.symbol}>{row.symbol}</option>
-            ))}
-          </select>
+          {holdings.length > 0 ? (
+            <select value={symbol} onChange={(e) => setSymbol(e.target.value)} className="h-11 w-full rounded-sm border border-border-strong bg-raised px-3 text-fg outline-none focus:shadow-ring">
+              {holdings.map((row) => (
+                <option key={row.symbol} value={row.symbol}>{row.symbol}</option>
+              ))}
+            </select>
+          ) : (
+            <input
+              value={symbol}
+              onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+              className="h-11 w-full rounded-sm border border-border-strong bg-raised px-3 text-fg outline-none focus:shadow-ring"
+              required
+            />
+          )}
         </label>
         <label className="block">
           <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-muted">Net amount (PKR)</span>
@@ -67,7 +92,7 @@ export function AddDividendModal({ open, holdings, busy, onClose, onSubmit }: Ad
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save dividend'}</Button>
+          <Button type="submit" disabled={busy}>{busy ? 'Saving…' : editing ? 'Update dividend' : 'Save dividend'}</Button>
         </div>
       </form>
     </Modal>

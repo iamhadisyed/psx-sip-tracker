@@ -1,4 +1,5 @@
 import { mockInstruments } from '../data/mockPortfolio'
+import { psxCatalogBySymbol } from '../data/psxCatalog'
 import type { DashboardHolding, DashboardResponse } from './api'
 import type { HoldingRow, InstrumentType, ScheduleFrequency, Signal, Trade } from '../types'
 
@@ -20,13 +21,14 @@ function asSchedule(value: string | undefined, symbol: string): ScheduleFrequenc
 
 export function mapHolding(row: DashboardHolding): HoldingRow {
   const meta = metaBySymbol.get(row.symbol)
+  const catalog = psxCatalogBySymbol.get(row.symbol)
   const lastBuyRate = Number(row.last_buy_price) || 0
   const currentPrice = Number(row.current_price) || 0
   return {
     symbol: row.symbol,
-    name: row.name || row.notes || meta?.name || row.symbol,
+    name: row.name || row.notes || catalog?.name || meta?.name || row.symbol,
     type: asType(row.type),
-    category: row.category,
+    category: row.category || catalog?.sector || meta?.category || 'Uncategorized',
     shares: Number(row.shares_held) || 0,
     avgPrice: Number(row.avg_price) || 0,
     lastBuyRate,
@@ -63,5 +65,19 @@ export function mapApiTrade(row: Record<string, unknown>): Trade {
     commission: Number(row.commission_pkr ?? row.commission) || 0,
     sst: Number(row.sst_pkr ?? row.sst) || 0,
     totalCost: Number(row.total_cost_pkr ?? row.totalCost) || 0,
+    tradeType: String(row.trade_type || row.side || 'BUY').toUpperCase() === 'SELL' ? 'SELL' : 'BUY',
+    notes: String(row.notes || ''),
+  }
+}
+
+export function mapApiDividend(row: Record<string, unknown>) {
+  return {
+    id: String(row.id || ''),
+    symbol: String(row.symbol || ''),
+    date: String(row.date || '').slice(0, 10),
+    amountPerShare: 0,
+    shares: 0,
+    total: Number(row.net_amount_pkr ?? row.total) || 0,
+    notes: String(row.notes || ''),
   }
 }
