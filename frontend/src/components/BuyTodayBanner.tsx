@@ -1,17 +1,26 @@
-import { BellRing } from 'lucide-react'
+import { BellRing, RefreshCw } from 'lucide-react'
 import { formatPkr, formatQty, scheduleLabel } from '../lib/format'
-import type { BuySignal } from '../types'
+import type { BuySignal, HoldingRow } from '../types'
 import { Badge } from './ui/Badge'
 import { Button } from './ui/Button'
 
 interface BuyTodayBannerProps {
   signals: BuySignal[]
+  nextBuy: HoldingRow | null
   emptyHoldings?: boolean
+  busy?: boolean
   onLogBuy: (signal: BuySignal) => void
   onAddTrade?: () => void
 }
 
-export function BuyTodayBanner({ signals, emptyHoldings = false, onLogBuy, onAddTrade }: BuyTodayBannerProps) {
+export function BuyTodayBanner({
+  signals,
+  nextBuy,
+  emptyHoldings = false,
+  busy = false,
+  onLogBuy,
+  onAddTrade,
+}: BuyTodayBannerProps) {
   if (emptyHoldings) {
     return (
       <section className="rounded-lg border border-border bg-surface p-5 shadow-highlight">
@@ -26,12 +35,24 @@ export function BuyTodayBanner({ signals, emptyHoldings = false, onLogBuy, onAdd
             </div>
           </div>
           {onAddTrade ? (
-            <Button size="sm" onClick={onAddTrade}>Log Buy</Button>
+            <Button size="sm" onClick={onAddTrade} disabled={busy}>
+              {busy ? <RefreshCw size={14} strokeWidth={1.75} className="animate-spin" /> : null}
+              Log Buy
+            </Button>
           ) : null}
         </div>
       </section>
     )
   }
+
+  const callout = nextBuy ? (
+    <p className="text-sm text-fg">
+      Next suggested buy: <span className="font-semibold">{nextBuy.symbol}</span>
+      {' '}· {formatPkr(Math.max(nextBuy.gapPkr, 0))} gap to target
+    </p>
+  ) : (
+    <p className="text-sm text-fg-muted">No underweight or overdue names need a buy on this book.</p>
+  )
 
   if (signals.length === 0) {
     return (
@@ -42,7 +63,7 @@ export function BuyTodayBanner({ signals, emptyHoldings = false, onLogBuy, onAdd
           </div>
           <div>
             <h2 className="text-[17px] font-semibold text-fg">Buy Today</h2>
-            <p className="text-sm text-fg-muted">No underweight names need a buy on this book.</p>
+            {callout}
           </div>
         </div>
       </section>
@@ -57,9 +78,7 @@ export function BuyTodayBanner({ signals, emptyHoldings = false, onLogBuy, onAdd
         </div>
         <div>
           <h2 className="text-[17px] font-semibold text-fg">Buy Today</h2>
-          <p className="text-sm text-fg-muted">
-            Top buy signals from the rebalance gap. Log Buy opens the trade ticket with quantity and price prefilled.
-          </p>
+          {callout}
         </div>
       </div>
       <ul className="grid gap-3 lg:grid-cols-3">
@@ -80,7 +99,8 @@ export function BuyTodayBanner({ signals, emptyHoldings = false, onLogBuy, onAdd
                 </p>
                 <p className="tabular text-xs text-fg-muted">{formatPkr(signal.gapPkr)} gap</p>
               </div>
-              <Button size="sm" onClick={() => onLogBuy(signal)}>
+              <Button size="sm" onClick={() => onLogBuy(signal)} disabled={busy}>
+                {busy ? <RefreshCw size={14} strokeWidth={1.75} className="animate-spin" /> : null}
                 Log Buy
               </Button>
             </div>

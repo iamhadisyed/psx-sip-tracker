@@ -1,7 +1,8 @@
 import { mockInstruments } from '../data/mockPortfolio'
 import { psxCatalogBySymbol } from '../data/psxCatalog'
 import type { DashboardHolding, DashboardResponse } from './api'
-import type { HoldingRow, InstrumentType, ScheduleFrequency, Signal, Trade } from '../types'
+import { resolveNextDueDate } from './portfolio'
+import type { HoldingRow, InstrumentType, ScheduleFrequency, Signal, TechSignal, Trade } from '../types'
 
 const metaBySymbol = new Map(mockInstruments.map((row) => [row.symbol, row]))
 
@@ -12,6 +13,17 @@ function asSignal(value: string): Signal {
 
 function asType(value: string): InstrumentType {
   return value === 'ETF' ? 'ETF' : 'Stock'
+}
+
+function asTechSignal(value: string | null | undefined): TechSignal | '' {
+  if (value === 'Oversold' || value === 'Dip' || value === 'Overbought' || value === 'Neutral') return value
+  return ''
+}
+
+function optionalNumber(value: number | string | null | undefined): number | null {
+  if (value === '' || value === null || value === undefined) return null
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
 }
 
 function asSchedule(value: string | undefined, symbol: string): ScheduleFrequency {
@@ -43,7 +55,11 @@ export function mapHolding(row: DashboardHolding): HoldingRow {
     buyShares: Number(row.suggested_buy_shares) || 0,
     signal: asSignal(row.signal),
     schedule: asSchedule(row.schedule, row.symbol),
+    nextDueDate: resolveNextDueDate(row.next_due_date, String(row.last_buy_date || '').slice(0, 10), asSchedule(row.schedule, row.symbol)),
     unrealizedPnl: (Number(row.market_value) || 0) - (Number(row.invested) || 0),
+    rsi14: optionalNumber(row.rsi_14),
+    ma50: optionalNumber(row.ma_50),
+    techSignal: asTechSignal(row.tech_signal),
   }
 }
 

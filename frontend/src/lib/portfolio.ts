@@ -6,6 +6,8 @@ import type {
   HoldingRow,
   Instrument,
   PortfolioSnapshot,
+  RebalanceBadge,
+  ScheduleFrequency,
   Signal,
   Trade,
 } from '../types'
@@ -19,6 +21,75 @@ function signalFor(gapPkr: number, currentPrice: number, currentPct: number, tar
   if (gapPkr >= currentPrice && drift <= -1) return 'BUY'
   if (drift >= 2) return 'TRIM'
   return 'HOLD'
+}
+
+function todayIso(): string {
+  const now = new Date()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${now.getFullYear()}-${month}-${day}`
+}
+
+function addSchedule(iso: string, schedule: ScheduleFrequency): string {
+  const date = new Date(`${iso}T00:00:00`)
+  if (Number.isNaN(date.getTime())) return todayIso()
+  if (schedule === 'DAILY') date.setDate(date.getDate() + 1)
+  else if (schedule === '7_DAYS') date.setDate(date.getDate() + 7)
+  else if (schedule === '15_DAYS') date.setDate(date.getDate() + 15)
+  else date.setMonth(date.getMonth() + 1)
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+export function resolveNextDueDate(nextDueDate: string | undefined, lastBuyDate: string, schedule: ScheduleFrequency): string {
+  const explicit = String(nextDueDate || '').slice(0, 10)
+  if (explicit) return explicit
+  if (lastBuyDate) return addSchedule(lastBuyDate, schedule)
+  return todayIso()
+}
+
+export function isSipDue(nextDueDate: string, today = todayIso()): boolean {
+  return Boolean(nextDueDate) && nextDueDate <= today
+}
+
+export function allocationDrift(currentPct: number, targetPct: number): number {
+  const current = Number.isFinite(currentPct) ? currentPct : 0
+  const target = Number.isFinite(targetPct) ? targetPct : 0
+  return current - target
+}
+
+export function rebalanceBadges(row: HoldingRow): RebalanceBadge[] {
+  const badges: RebalanceBadge[] = []
+  const drift = allocationDrift(row.currentPct, row.targetPct)
+  const due = isSipDue(row.nextDueDate)
+  const underweight = row.targetPct > 0 && drift <= -1
+  const overweight = drift > 3
+
+  if (overweight) badges.push('OVERWEIGHT')
+  else if (due) badges.push('BUY NOW')
+  else if (underweight) badges.push('UNDERWEIGHT')
+  else badges.push('ON TARGET')
+
+  if (row.avgPrice > 0 && row.currentPrice > 0 && row.currentPrice < row.avgPrice) {
+    badges.push('BELOW AVG')
+  }
+  return badges
+}
+
+export function nextSuggestedBuy(holdings: HoldingRow[]): HoldingRow | null {
+  const ranked = holdings
+    .filter((row) => {
+      const badges = rebalanceBadges(row)
+      return badges.includes('BUY NOW') || badges.includes('UNDERWEIGHT')
+    })
+    .sort((a, b) => {
+      const aDue = isSipDue(a.nextDueDate) ? 1 : 0
+      const bDue = isSipDue(b.nextDueDate) ? 1 : 0
+      if (aDue !== bDue) return bDue - aDue
+      return (b.gapPkr || 0) - (a.gapPkr || 0)
+    })
+  return ranked[0] ?? null
 }
 
 export function buildPortfolio(
@@ -85,7 +156,11 @@ export function buildPortfolio(
       buyShares,
       signal: signalFor(gapPkr, row.instrument.currentPrice, currentPct, row.instrument.targetPct),
       schedule: row.instrument.schedule,
+      nextDueDate: resolveNextDueDate('', row.lastBuyDate, row.instrument.schedule),
       unrealizedPnl: row.marketValue - row.invested,
+      rsi14: null,
+      ma50: null,
+      techSignal: '',
     }
   })
 
@@ -102,7 +177,10 @@ export function buildPortfolio(
 
 export function topBuySignals(holdings: HoldingRow[], limit = 3): BuySignal[] {
   return holdings
-    .filter((row) => row.signal === 'BUY' && row.buyShares > 0)
+    .filter((row) => {
+      const badges = rebalanceBadges(row)
+      return (badges.includes('BUY NOW') || badges.includes('UNDERWEIGHT') || row.signal === 'BUY') && row.buyShares > 0
+    })
     .sort((a, b) => b.gapPkr - a.gapPkr)
     .slice(0, limit)
     .map((row) => ({

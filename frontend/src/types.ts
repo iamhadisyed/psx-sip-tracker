@@ -1,6 +1,8 @@
 export type ScheduleFrequency = 'DAILY' | '7_DAYS' | '15_DAYS' | 'MONTHLY'
 export type InstrumentType = 'Stock' | 'ETF'
 export type Signal = 'BUY' | 'HOLD' | 'TRIM'
+export type RebalanceBadge = 'BUY NOW' | 'UNDERWEIGHT' | 'BELOW AVG' | 'ON TARGET' | 'OVERWEIGHT'
+export type TechSignal = 'Oversold' | 'Dip' | 'Overbought' | 'Neutral'
 
 export interface Trade {
   id: string
@@ -54,7 +56,11 @@ export interface HoldingRow {
   buyShares: number
   signal: Signal
   schedule: ScheduleFrequency
+  nextDueDate: string
   unrealizedPnl: number
+  rsi14?: number | null
+  ma50?: number | null
+  techSignal?: TechSignal | ''
 }
 
 export interface PortfolioSnapshot {

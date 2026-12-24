@@ -13,6 +13,7 @@ REQUEST_TIMEOUT = 60
 PRICE_COLUMNS = ("price", "current_price", "close", "Close")
 CHANGE_COLUMNS = ("change_pct", "day_change_pct", "change_percent", "pct_change")
 CLOSE_COLUMNS = ("close", "Close", "price")
+HISTORY_DAYS = 90
 
 
 def require_env(name: str) -> str:
@@ -111,6 +112,83 @@ def quote_from_close(symbol: str) -> tuple[float, float] | None:
     return price, change
 
 
+def history_closes(symbol: str) -> list[float]:
+    import psxdata
+
+    history = psxdata.stocks(symbol, cache=False)
+    if history is None or getattr(history, "empty", True):
+        return []
+    closes: list[float] = []
+    for index in range(len(history)):
+        price = first_number(history.iloc[index], CLOSE_COLUMNS)
+        if price is not None and price > 0:
+            closes.append(price)
+    return closes[-HISTORY_DAYS:]
+
+
+def rsi_14(closes: list[float]) -> float | None:
+    if len(closes) < 15:
+        return None
+    gains = 0.0
+    losses = 0.0
+    for index in range(1, 15):
+        change = closes[index] - closes[index - 1]
+        if change >= 0:
+            gains += change
+        else:
+            losses -= change
+    avg_gain = gains / 14
+    avg_loss = losses / 14
+    for index in range(15, len(closes)):
+        change = closes[index] - closes[index - 1]
+        gain = change if change > 0 else 0.0
+        loss = -change if change < 0 else 0.0
+        avg_gain = ((avg_gain * 13) + gain) / 14
+        avg_loss = ((avg_loss * 13) + loss) / 14
+    if avg_loss == 0:
+        return 100.0 if avg_gain > 0 else 50.0
+    relative = avg_gain / avg_loss
+    return round(100 - (100 / (1 + relative)), 1)
+
+
+def ma_50(closes: list[float]) -> float | None:
+    if len(closes) < 50:
+        return None
+    window = closes[-50:]
+    return round(sum(window) / 50, 2)
+
+
+def tech_signal(price: float, rsi: float | None, ma: float | None) -> str | None:
+    if rsi is None:
+        return None
+    if rsi < 30:
+        return "Oversold"
+    if rsi < 45 or (ma is not None and price < ma and rsi <= 55):
+        return "Dip"
+    if rsi > 70:
+        return "Overbought"
+    return "Neutral"
+
+
+def attach_indicators(symbol: str, row: dict[str, Any]) -> dict[str, Any]:
+    try:
+        closes = history_closes(symbol)
+        rsi = rsi_14(closes)
+        ma = ma_50(closes)
+        signal = tech_signal(float(row["current_price"]), rsi, ma)
+        if rsi is not None:
+            row["rsi_14"] = rsi
+        if ma is not None:
+            row["ma_50"] = ma
+        if signal:
+            row["tech_signal"] = signal
+        row["price"] = row["current_price"]
+    except Exception as exc:  # noqa: BLE001 - keep the batch alive if history fails
+        print(f"WARN: indicators failed for {symbol}: {exc}")
+        row["price"] = row["current_price"]
+    return row
+
+
 def fetch_symbol_price(symbol: str) -> dict[str, Any] | None:
     import psxdata
 
@@ -118,13 +196,14 @@ def fetch_symbol_price(symbol: str) -> dict[str, Any] | None:
         live = quote_from_live(symbol)
         if live:
             price, change = live
-            return {
+            return attach_indicators(symbol, {
                 "symbol": symbol,
                 "current_price": round(price, 4),
+                "price": round(price, 4),
                 "day_change_pct": round(change, 4),
                 "updated_at": utc_now(),
                 "source": "quote",
-            }
+            })
     except Exception as exc:  # noqa: BLE001 - keep the batch alive if one ticker fails
         print(f"WARN: live quote failed for {symbol}: {exc}")
 
@@ -133,13 +212,14 @@ def fetch_symbol_price(symbol: str) -> dict[str, Any] | None:
         if fallback:
             price, change = fallback
             print(f"INFO: using latest close for {symbol}")
-            return {
+            return attach_indicators(symbol, {
                 "symbol": symbol,
                 "current_price": round(price, 4),
+                "price": round(price, 4),
                 "day_change_pct": round(change, 4),
                 "updated_at": utc_now(),
                 "source": "close",
-            }
+            })
     except Exception as exc:  # noqa: BLE001
         print(f"WARN: close fallback failed for {symbol}: {exc}")
 
@@ -147,18 +227,26 @@ def fetch_symbol_price(symbol: str) -> dict[str, Any] | None:
 
 
 def post_prices(apps_script_url: str, sync_token: str, prices: list[dict[str, Any]]) -> Any:
+    rows = []
+    for item in prices:
+        row = {
+            "symbol": item["symbol"],
+            "current_price": item["current_price"],
+            "price": item.get("price", item["current_price"]),
+            "day_change_pct": item["day_change_pct"],
+            "updated_at": item["updated_at"],
+        }
+        if item.get("rsi_14") is not None:
+            row["rsi_14"] = item["rsi_14"]
+        if item.get("ma_50") is not None:
+            row["ma_50"] = item["ma_50"]
+        if item.get("tech_signal"):
+            row["tech_signal"] = item["tech_signal"]
+        rows.append(row)
     payload = {
         "action": "update_prices",
         "sync_token": sync_token,
-        "prices": [
-            {
-                "symbol": item["symbol"],
-                "current_price": item["current_price"],
-                "day_change_pct": item["day_change_pct"],
-                "updated_at": item["updated_at"],
-            }
-            for item in prices
-        ],
+        "prices": rows,
     }
     import requests
 

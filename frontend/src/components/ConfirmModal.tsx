@@ -1,3 +1,4 @@
+import { RefreshCw } from 'lucide-react'
 import { Modal } from './Modal'
 import { Button } from './ui/Button'
 
@@ -27,7 +28,8 @@ export function ConfirmModal({
       <p className="text-sm text-fg-muted">{message}</p>
       <div className="mt-5 flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
-        <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm} disabled={busy}>
+        <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm} disabled={busy} aria-busy={busy}>
+          {busy ? <RefreshCw size={14} strokeWidth={1.75} className="animate-spin" /> : null}
           {busy ? 'Working…' : confirmLabel}
         </Button>
       </div>

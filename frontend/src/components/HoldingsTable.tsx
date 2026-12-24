@@ -1,5 +1,6 @@
 import { formatNumber, formatPct, formatPkr, formatQty } from '../lib/format'
-import type { HoldingRow, Signal } from '../types'
+import { rebalanceBadges } from '../lib/portfolio'
+import type { HoldingRow, RebalanceBadge, TechSignal } from '../types'
 import { Badge } from './ui/Badge'
 
 interface HoldingsTableProps {
@@ -8,10 +9,25 @@ interface HoldingsTableProps {
   onSelect: (symbol: string) => void
 }
 
-function signalTone(signal: Signal): 'success' | 'warning' | 'neutral' {
-  if (signal === 'BUY') return 'success'
-  if (signal === 'TRIM') return 'warning'
+function badgeTone(badge: RebalanceBadge): 'success' | 'warning' | 'neutral' | 'accent' | 'teal' {
+  if (badge === 'BUY NOW') return 'success'
+  if (badge === 'UNDERWEIGHT') return 'accent'
+  if (badge === 'BELOW AVG') return 'teal'
+  if (badge === 'OVERWEIGHT') return 'warning'
   return 'neutral'
+}
+
+function techTone(signal: TechSignal): 'success' | 'warning' | 'neutral' | 'accent' | 'teal' {
+  if (signal === 'Oversold') return 'teal'
+  if (signal === 'Dip') return 'accent'
+  if (signal === 'Overbought') return 'warning'
+  return 'neutral'
+}
+
+function techTooltip(row: HoldingRow): string {
+  const rsi = row.rsi14 != null ? row.rsi14.toFixed(1) : '—'
+  const ma = row.ma50 != null ? row.ma50.toFixed(2) : '—'
+  return `RSI: ${rsi} · MA50: ${ma}`
 }
 
 export function HoldingsTable({ holdings, selectedSymbol, onSelect }: HoldingsTableProps) {
@@ -63,6 +79,7 @@ export function HoldingsTable({ holdings, selectedSymbol, onSelect }: HoldingsTa
             {holdings.map((row) => {
               const selected = selectedSymbol === row.symbol
               const diffUp = row.lastBuyDiffPct >= 0
+              const badges = rebalanceBadges(row)
               return (
                 <tr
                   key={row.symbol}
@@ -101,7 +118,16 @@ export function HoldingsTable({ holdings, selectedSymbol, onSelect }: HoldingsTa
                   </td>
                   <td className="tabular px-3 py-2 text-end text-fg">{formatQty(row.buyShares)}</td>
                   <td className="px-3 py-2">
-                    <Badge tone={signalTone(row.signal)}>{row.signal}</Badge>
+                    <div className="flex flex-wrap gap-1">
+                      {badges.map((badge) => (
+                        <Badge key={badge} tone={badgeTone(badge)}>{badge}</Badge>
+                      ))}
+                      {row.techSignal ? (
+                        <span title={techTooltip(row)}>
+                          <Badge tone={techTone(row.techSignal)}>{row.techSignal}</Badge>
+                        </span>
+                      ) : null}
+                    </div>
                   </td>
                 </tr>
               )

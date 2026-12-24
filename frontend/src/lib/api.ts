@@ -45,6 +45,10 @@ export interface DashboardHolding {
   signal: string
   signal_reason: string
   schedule?: string
+  next_due_date?: string
+  rsi_14?: number | string | null
+  ma_50?: number | string | null
+  tech_signal?: string | null
 }
 
 export interface DashboardResponse {

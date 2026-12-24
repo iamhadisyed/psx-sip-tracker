@@ -9,6 +9,7 @@ interface StockDrawerProps {
   trades: Trade[]
   dividends: Dividend[]
   onClose: () => void
+  busy?: boolean
   onEditTrade: (trade: Trade) => void
   onDeleteTrade: (trade: Trade) => void
   onEditDividend: (dividend: Dividend) => void
@@ -20,6 +21,7 @@ export function StockDrawer({
   trades,
   dividends,
   onClose,
+  busy = false,
   onEditTrade,
   onDeleteTrade,
   onEditDividend,
@@ -116,10 +118,10 @@ export function StockDrawer({
                         <td className="tabular whitespace-nowrap px-3 py-2 text-end font-semibold text-fg">{formatPkr(trade.totalCost, true)}</td>
                         <td className="px-2 py-2">
                           <div className="flex justify-end gap-1">
-                            <Button variant="ghost" size="sm" aria-label={`Edit trade ${trade.id}`} onClick={() => onEditTrade(trade)}>
+                            <Button variant="ghost" size="sm" aria-label={`Edit trade ${trade.id}`} onClick={() => onEditTrade(trade)} disabled={busy}>
                               <Pencil size={14} strokeWidth={1.75} />
                             </Button>
-                            <Button variant="ghost" size="sm" aria-label={`Delete trade ${trade.id}`} onClick={() => onDeleteTrade(trade)}>
+                            <Button variant="ghost" size="sm" aria-label={`Delete trade ${trade.id}`} onClick={() => onDeleteTrade(trade)} disabled={busy}>
                               <Trash2 size={14} strokeWidth={1.75} />
                             </Button>
                           </div>
@@ -158,10 +160,10 @@ export function StockDrawer({
                         <td className="tabular whitespace-nowrap px-3 py-2 text-end font-semibold text-fg">{formatPkr(dividend.total, true)}</td>
                         <td className="px-2 py-2">
                           <div className="flex justify-end gap-1">
-                            <Button variant="ghost" size="sm" aria-label={`Edit dividend ${dividend.id}`} onClick={() => onEditDividend(dividend)}>
+                            <Button variant="ghost" size="sm" aria-label={`Edit dividend ${dividend.id}`} onClick={() => onEditDividend(dividend)} disabled={busy}>
                               <Pencil size={14} strokeWidth={1.75} />
                             </Button>
-                            <Button variant="ghost" size="sm" aria-label={`Delete dividend ${dividend.id}`} onClick={() => onDeleteDividend(dividend)}>
+                            <Button variant="ghost" size="sm" aria-label={`Delete dividend ${dividend.id}`} onClick={() => onDeleteDividend(dividend)} disabled={busy}>
                               <Trash2 size={14} strokeWidth={1.75} />
                             </Button>
                           </div>

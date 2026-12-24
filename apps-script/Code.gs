@@ -12,7 +12,7 @@ var SHEET_HEADERS = {
   Trades: ['id', 'date', 'symbol', 'trade_type', 'quantity', 'price_pkr', 'commission_pkr', 'sst_pkr', 'total_cost_pkr', 'broker', 'notes'],
   Dividends: ['id', 'date', 'symbol', 'net_amount_pkr', 'notes'],
   Schedules: ['symbol', 'frequency', 'next_due_date', 'target_amount_pkr', 'is_active'],
-  Prices: ['symbol', 'current_price', 'day_change_pct', 'updated_at']
+  Prices: ['symbol', 'current_price', 'day_change_pct', 'updated_at', 'rsi_14', 'ma_50', 'tech_signal']
 };
 
 var CONFIG_DEFAULTS = {
@@ -99,6 +99,7 @@ function setupSheets() {
   ensureSheet_(ss, 'Dividends', SHEET_HEADERS.Dividends);
   ensureSheet_(ss, 'Schedules', SHEET_HEADERS.Schedules);
   ensureSheet_(ss, 'Prices', SHEET_HEADERS.Prices);
+  ensurePriceColumns_();
 
   seedConfig_();
   seedHoldings_();
@@ -585,6 +586,7 @@ function updatePrices_(payload) {
   var lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
+    ensurePriceColumns_();
     var sheet = getSheet_('Prices');
     var table = readTable_('Prices');
     var now = nowIso_();
@@ -593,17 +595,42 @@ function updatePrices_(payload) {
     prices.forEach(function (item) {
       var symbol = normalizeSymbol_(item.symbol);
       if (!symbol) return;
-      var price = toNumber_(item.current_price, NaN);
+      var price = toNumber_(item.current_price != null ? item.current_price : item.price, NaN);
       if (!isFinite(price)) return;
       var change = toNumber_(item.day_change_pct, 0);
       var updatedAt = String(item.updated_at || now);
       var rowIndex = findRowIndex_(table, 'symbol', symbol);
+      var existing = rowIndex === -1 ? {} : table[rowIndex];
+      var rsi = item.rsi_14 !== undefined && item.rsi_14 !== null && item.rsi_14 !== ''
+        ? toNumber_(item.rsi_14, '')
+        : (existing.rsi_14 || '');
+      var ma = item.ma_50 !== undefined && item.ma_50 !== null && item.ma_50 !== ''
+        ? toNumber_(item.ma_50, '')
+        : (existing.ma_50 || '');
+      var tech = item.tech_signal ? String(item.tech_signal) : (existing.tech_signal || '');
+      var values = [symbol, price, change, updatedAt, rsi, ma, tech];
       if (rowIndex === -1) {
-        sheet.appendRow([symbol, price, change, updatedAt]);
-        table.push({ symbol: symbol, current_price: price, day_change_pct: change, updated_at: updatedAt });
+        sheet.appendRow(values);
+        table.push({
+          symbol: symbol,
+          current_price: price,
+          day_change_pct: change,
+          updated_at: updatedAt,
+          rsi_14: rsi,
+          ma_50: ma,
+          tech_signal: tech
+        });
       } else {
-        sheet.getRange(rowIndex + 2, 1, 1, 4).setValues([[symbol, price, change, updatedAt]]);
-        table[rowIndex] = { symbol: symbol, current_price: price, day_change_pct: change, updated_at: updatedAt };
+        sheet.getRange(rowIndex + 2, 1, 1, 7).setValues([values]);
+        table[rowIndex] = {
+          symbol: symbol,
+          current_price: price,
+          day_change_pct: change,
+          updated_at: updatedAt,
+          rsi_14: rsi,
+          ma_50: ma,
+          tech_signal: tech
+        };
       }
       updated += 1;
     });
@@ -734,6 +761,9 @@ function buildHoldingMetrics_(holding, trades, priceRow) {
     last_buy_price: lastBuyPrice,
     last_buy_date: lastBuyDate,
     current_price: currentPrice,
+    rsi_14: optionalNumber_(priceRow ? priceRow.rsi_14 : ''),
+    ma_50: optionalNumber_(priceRow ? priceRow.ma_50 : ''),
+    tech_signal: priceRow && priceRow.tech_signal ? String(priceRow.tech_signal) : '',
     market_value: round_(marketValue, 2),
     invested: round_(invested, 2),
     target_pct: toNumber_(holding.target_pct, 0),
@@ -861,6 +891,26 @@ function sha256Hex_(value) {
   }).join('');
 }
 
+function ensurePriceColumns_() {
+  var sheet = getSheet_('Prices');
+  var lastCol = Math.max(sheet.getLastColumn(), 1);
+  var headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (header) {
+    return String(header || '').trim();
+  });
+  SHEET_HEADERS.Prices.forEach(function (header) {
+    if (headers.indexOf(header) === -1) {
+      headers.push(header);
+      sheet.getRange(1, headers.length).setValue(header);
+    }
+  });
+}
+
+function optionalNumber_(value) {
+  if (value === '' || value === null || value === undefined) return '';
+  var number = Number(value);
+  return isFinite(number) ? number : '';
+}
+
 function ensureSheet_(ss, name, headers) {
   var sheet = ss.getSheetByName(name);
   if (!sheet) sheet = ss.insertSheet(name);
@@ -937,7 +987,7 @@ function seedPrices_() {
   if (readTable_('Prices').length > 0) return;
   var now = nowIso_();
   STARTER_HOLDINGS.forEach(function (row) {
-    appendRow_('Prices', [row.symbol, row.price, 0, now]);
+    appendRow_('Prices', [row.symbol, row.price, 0, now, '', '', '']);
   });
 }
 
@@ -1052,7 +1102,8 @@ function ensureHoldingAndPrice_(symbol, name, sector, price) {
   var prices = readTable_('Prices');
   var priceIndex = findRowIndex_(prices, 'symbol', normalized);
   if (priceIndex === -1) {
-    appendRow_('Prices', [normalized, toNumber_(price, 0), 0, nowIso_()]);
+    ensurePriceColumns_();
+    appendRow_('Prices', [normalized, toNumber_(price, 0), 0, nowIso_(), '', '', '']);
   }
 }
 

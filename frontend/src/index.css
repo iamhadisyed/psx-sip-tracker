@@ -18,10 +18,12 @@
   --warning: #f5b544;
   --danger: #ff6b6b;
   --info: #5bc0eb;
+  --teal: #2dd4bf;
   --success-soft: rgba(61, 214, 140, 0.14);
   --warning-soft: rgba(245, 181, 68, 0.14);
   --danger-soft: rgba(255, 107, 107, 0.14);
   --info-soft: rgba(91, 192, 235, 0.14);
+  --teal-soft: rgba(45, 212, 191, 0.14);
   --ring: 0 0 0 3px rgba(124, 140, 255, 0.35);
   --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.45);
   --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.04);
@@ -54,10 +56,12 @@
   --warning: #93600e;
   --danger: #c22d2d;
   --info: #17689a;
+  --teal: #0f766e;
   --success-soft: rgba(14, 122, 74, 0.1);
   --warning-soft: rgba(147, 96, 14, 0.1);
   --danger-soft: rgba(194, 45, 45, 0.1);
   --info-soft: rgba(23, 104, 154, 0.1);
+  --teal-soft: rgba(15, 118, 110, 0.1);
   --ring: 0 0 0 3px rgba(79, 95, 232, 0.3);
   --shadow-float: 0 12px 32px rgba(15, 18, 25, 0.14);
   --highlight: none;
@@ -84,10 +88,12 @@
   --color-warning: var(--warning);
   --color-danger: var(--danger);
   --color-info: var(--info);
+  --color-teal: var(--teal);
   --color-success-soft: var(--success-soft);
   --color-warning-soft: var(--warning-soft);
   --color-danger-soft: var(--danger-soft);
   --color-info-soft: var(--info-soft);
+  --color-teal-soft: var(--teal-soft);
   --color-track: var(--track);
   --radius-sm: 8px;
   --radius-md: 12px;

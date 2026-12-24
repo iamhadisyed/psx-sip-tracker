@@ -75,6 +75,18 @@ export const mockTrades: Trade[] = [
   buy('t-mzn-4', 'MZNPETF', '2025-12-16', 700, 18.1),
 ]
 
+export const mockTechSignals: Record<string, { rsi_14: number; ma_50: number; tech_signal: 'Oversold' | 'Dip' | 'Overbought' | 'Neutral' }> = {
+  FFC: { rsi_14: 42.1, ma_50: 171.2, tech_signal: 'Dip' },
+  EFERT: { rsi_14: 28.6, ma_50: 91.4, tech_signal: 'Oversold' },
+  FATIMA: { rsi_14: 51.3, ma_50: 46.85, tech_signal: 'Neutral' },
+  MEBL: { rsi_14: 58.4, ma_50: 260.1, tech_signal: 'Neutral' },
+  OGDC: { rsi_14: 47.8, ma_50: 154.6, tech_signal: 'Dip' },
+  HUBC: { rsi_14: 62.0, ma_50: 155.25, tech_signal: 'Neutral' },
+  SYS: { rsi_14: 72.3, ma_50: 510.0, tech_signal: 'Overbought' },
+  LUCK: { rsi_14: 44.7, ma_50: 980.15, tech_signal: 'Dip' },
+  MZNPETF: { rsi_14: 55.1, ma_50: 17.92, tech_signal: 'Neutral' },
+}
+
 export const mockDividends: Dividend[] = [
   { id: 'd-ffc-1', symbol: 'FFC', date: '2025-08-22', amountPerShare: 4.5, shares: 380, total: 1710 },
   { id: 'd-efert-1', symbol: 'EFERT', date: '2025-11-12', amountPerShare: 3.25, shares: 520, total: 1690 },

@@ -154,7 +154,9 @@ export function AddTradeModal({ open, holdings, draft, busy, onClose, onSubmit }
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={busy}>{busy ? 'Saving…' : editing ? 'Update trade' : 'Save trade'}</Button>
+          <Button type="submit" disabled={busy} aria-busy={busy}>
+            {busy ? 'Saving…' : editing ? 'Update trade' : 'Save trade'}
+          </Button>
         </div>
       </form>
     </Modal>

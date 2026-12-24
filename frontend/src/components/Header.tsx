@@ -5,6 +5,7 @@ import { ThemeToggle } from './ThemeToggle'
 interface HeaderProps {
   status: string
   fetching: boolean
+  saving: boolean
   mockMode: boolean
   onFetchRates: () => void
   onQuickUpdatePrices: () => void
@@ -19,6 +20,7 @@ interface HeaderProps {
 export function Header({
   status,
   fetching,
+  saving,
   mockMode,
   onFetchRates,
   onQuickUpdatePrices,
@@ -56,6 +58,7 @@ export function Header({
               variant="secondary"
               size="sm"
               onClick={onQuickUpdatePrices}
+              disabled={saving || fetching}
               aria-label="Quick update prices"
               title="Quick update prices"
             >
@@ -88,8 +91,8 @@ export function Header({
             </Button>
           ) : null}
           {hasPortfolioData && onResetData ? (
-            <Button variant="danger" size="sm" onClick={onResetData}>
-              <Trash2 size={16} strokeWidth={1.75} />
+            <Button variant="danger" size="sm" onClick={onResetData} disabled={saving} aria-busy={saving}>
+              {saving ? <RefreshCw size={16} strokeWidth={1.75} className="animate-spin" /> : <Trash2 size={16} strokeWidth={1.75} />}
               Reset Data
             </Button>
           ) : null}

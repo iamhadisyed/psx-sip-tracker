@@ -2,6 +2,7 @@ import {
   MOCK_SIP_MONTHLY,
   mockDividends,
   mockInstruments,
+  mockTechSignals,
   mockTrades,
 } from '../data/mockPortfolio'
 import { catalogType, normalizeTicker, psxCatalogBySymbol } from '../data/psxCatalog'
@@ -108,6 +109,10 @@ export const mockStore = {
         signal_reason: `${row.currentPct.toFixed(1)}% vs ${row.targetPct.toFixed(0)}% target`,
         schedule: row.schedule,
         name: row.name,
+        next_due_date: state.schedules.find((item) => item.symbol === row.symbol)?.next_due_date || '',
+        rsi_14: mockTechSignals[row.symbol]?.rsi_14 ?? '',
+        ma_50: mockTechSignals[row.symbol]?.ma_50 ?? '',
+        tech_signal: mockTechSignals[row.symbol]?.tech_signal ?? '',
       })),
       prices_updated_at: state.pricesUpdatedAt,
     }

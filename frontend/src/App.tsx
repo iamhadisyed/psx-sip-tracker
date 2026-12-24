@@ -7,6 +7,7 @@ import { Header } from './components/Header'
 import { HoldingsTable } from './components/HoldingsTable'
 import { KpiCards } from './components/KpiCards'
 import { LoginScreen } from './components/LoginScreen'
+import { PageLoader } from './components/PageLoader'
 import { SipHeader } from './components/SipHeader'
 import { StockDrawer } from './components/StockDrawer'
 import { UpdatePricesModal } from './components/UpdatePricesModal'
@@ -30,7 +31,7 @@ import {
   updateTrade,
 } from './lib/api'
 import { mapApiDividend, mapApiTrade, mapDashboard } from './lib/dashboardMap'
-import { topBuySignals } from './lib/portfolio'
+import { nextSuggestedBuy, topBuySignals } from './lib/portfolio'
 import type { BuySignal, Dividend, HoldingRow, Trade } from './types'
 
 const POLL_MS = 10_000
@@ -59,6 +60,7 @@ export default function App() {
   const [status, setStatus] = useState(isMockMode ? 'Updated just now (Mock)' : 'Waiting for rates')
   const [fetching, setFetching] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [tradeOpen, setTradeOpen] = useState(false)
@@ -71,6 +73,7 @@ export default function App() {
   const sipTimer = useRef<number | null>(null)
 
   const signals = useMemo(() => topBuySignals(holdings, 3), [holdings])
+  const suggestedBuy = useMemo(() => nextSuggestedBuy(holdings), [holdings])
   const selectedHolding = holdings.find((row) => row.symbol === selectedSymbol) ?? null
   const hasPortfolioData = holdings.length > 0 || kpis.totalInvested > 0 || kpis.dividendsReceived > 0
 
@@ -121,6 +124,8 @@ export default function App() {
       }
     } catch (err) {
       handleAuthFailure(err)
+    } finally {
+      setIsLoading(false)
     }
   }, [applyDashboard, handleAuthFailure])
 
@@ -231,10 +236,15 @@ export default function App() {
       <LoginScreen
         onSuccess={() => {
           setNeedsLogin(false)
+          setIsLoading(true)
           void loadDashboard()
         }}
       />
     )
+  }
+
+  if (isLoading) {
+    return <PageLoader />
   }
 
   return (
@@ -242,6 +252,7 @@ export default function App() {
       <Header
         status={status}
         fetching={fetching}
+        saving={saving}
         mockMode={isMockMode}
         onFetchRates={() => void handleFetchRates()}
         onQuickUpdatePrices={() => setPricesOpen(true)}
@@ -271,7 +282,9 @@ export default function App() {
         ) : null}
         <BuyTodayBanner
           signals={signals}
+          nextBuy={suggestedBuy}
           emptyHoldings={holdings.length === 0}
+          busy={saving || fetching}
           onLogBuy={handleLogBuy}
           onAddTrade={() => {
             setTradeDraft(null)
@@ -295,6 +308,7 @@ export default function App() {
         holding={selectedHolding}
         trades={selectedTrades}
         dividends={selectedDividends}
+        busy={saving}
         onClose={() => setSelectedSymbol(null)}
         onEditTrade={(trade) => {
           setTradeDraft({
