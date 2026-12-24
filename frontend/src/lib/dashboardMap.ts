@@ -1,0 +1,67 @@
+import { mockInstruments } from '../data/mockPortfolio'
+import type { DashboardHolding, DashboardResponse } from './api'
+import type { HoldingRow, InstrumentType, ScheduleFrequency, Signal, Trade } from '../types'
+
+const metaBySymbol = new Map(mockInstruments.map((row) => [row.symbol, row]))
+
+function asSignal(value: string): Signal {
+  if (value === 'BUY' || value === 'TRIM' || value === 'HOLD') return value
+  return 'HOLD'
+}
+
+function asType(value: string): InstrumentType {
+  return value === 'ETF' ? 'ETF' : 'Stock'
+}
+
+function asSchedule(value: string | undefined, symbol: string): ScheduleFrequency {
+  if (value === 'DAILY' || value === '7_DAYS' || value === '15_DAYS' || value === 'MONTHLY') return value
+  return metaBySymbol.get(symbol)?.schedule ?? 'MONTHLY'
+}
+
+export function mapHolding(row: DashboardHolding): HoldingRow {
+  const meta = metaBySymbol.get(row.symbol)
+  const lastBuyRate = Number(row.last_buy_price) || 0
+  const currentPrice = Number(row.current_price) || 0
+  return {
+    symbol: row.symbol,
+    name: row.name || row.notes || meta?.name || row.symbol,
+    type: asType(row.type),
+    category: row.category,
+    shares: Number(row.shares_held) || 0,
+    avgPrice: Number(row.avg_price) || 0,
+    lastBuyRate,
+    lastBuyDate: String(row.last_buy_date || '').slice(0, 10),
+    lastBuyDiffPct: lastBuyRate > 0 ? ((currentPrice - lastBuyRate) / lastBuyRate) * 100 : 0,
+    currentPrice,
+    marketValue: Number(row.market_value) || 0,
+    invested: Number(row.invested) || 0,
+    targetPct: Number(row.target_pct) || 0,
+    currentPct: Number(row.current_pct) || 0,
+    gapPkr: Number(row.gap_pkr) || 0,
+    buyShares: Number(row.suggested_buy_shares) || 0,
+    signal: asSignal(row.signal),
+    schedule: asSchedule(row.schedule, row.symbol),
+    unrealizedPnl: (Number(row.market_value) || 0) - (Number(row.invested) || 0),
+  }
+}
+
+export function mapDashboard(data: DashboardResponse) {
+  return {
+    holdings: data.holdings.map(mapHolding),
+    kpis: data.kpis,
+    pricesUpdatedAt: data.prices_updated_at || '',
+  }
+}
+
+export function mapApiTrade(row: Record<string, unknown>): Trade {
+  return {
+    id: String(row.id || ''),
+    symbol: String(row.symbol || ''),
+    date: String(row.date || '').slice(0, 10),
+    qty: Number(row.quantity ?? row.qty) || 0,
+    price: Number(row.price_pkr ?? row.price) || 0,
+    commission: Number(row.commission_pkr ?? row.commission) || 0,
+    sst: Number(row.sst_pkr ?? row.sst) || 0,
+    totalCost: Number(row.total_cost_pkr ?? row.totalCost) || 0,
+  }
+}

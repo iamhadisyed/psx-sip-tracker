@@ -1,0 +1,111 @@
+import { formatNumber, formatPct, formatPkr, formatQty } from '../lib/format'
+import type { HoldingRow, Signal } from '../types'
+import { Badge } from './ui/Badge'
+
+interface HoldingsTableProps {
+  holdings: HoldingRow[]
+  selectedSymbol: string | null
+  onSelect: (symbol: string) => void
+}
+
+function signalTone(signal: Signal): 'success' | 'warning' | 'neutral' {
+  if (signal === 'BUY') return 'success'
+  if (signal === 'TRIM') return 'warning'
+  return 'neutral'
+}
+
+export function HoldingsTable({ holdings, selectedSymbol, onSelect }: HoldingsTableProps) {
+  return (
+    <section className="overflow-hidden rounded-lg border border-border bg-surface shadow-highlight">
+      <div className="flex flex-col gap-1 border-b border-border px-5 py-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="text-[17px] font-semibold text-fg">Holdings & Rebalancing</h2>
+          <p className="text-sm text-fg-muted">Click a row to open buying history and the SIP schedule.</p>
+        </div>
+        <p className="text-sm text-fg-muted">{holdings.length} names</p>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="min-w-[1280px] w-full border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-border text-start">
+              {[
+                'Stock',
+                'Type',
+                'Category',
+                'Shares',
+                'Avg Price',
+                'Last Buy Rate',
+                'Current Price',
+                'Market Value',
+                'Target %',
+                'Current %',
+                'Gap (PKR)',
+                'Buy Shares',
+                'Signal',
+              ].map((label) => (
+                <th
+                  key={label}
+                  className={`px-3 py-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-subtle ${
+                    ['Shares', 'Avg Price', 'Last Buy Rate', 'Current Price', 'Market Value', 'Target %', 'Current %', 'Gap (PKR)', 'Buy Shares'].includes(label)
+                      ? 'text-end'
+                      : 'text-start'
+                  }`}
+                >
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {holdings.map((row) => {
+              const selected = selectedSymbol === row.symbol
+              const diffUp = row.lastBuyDiffPct >= 0
+              return (
+                <tr
+                  key={row.symbol}
+                  tabIndex={0}
+                  onClick={() => onSelect(row.symbol)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      onSelect(row.symbol)
+                    }
+                  }}
+                  className={`h-14 cursor-pointer border-b border-border transition-colors duration-150 hover:bg-raised/60 focus-visible:outline-none focus-visible:shadow-ring ${
+                    selected ? 'bg-accent-soft' : ''
+                  }`}
+                >
+                  <td className="px-3 py-2">
+                    <p className="font-semibold text-fg">{row.symbol}</p>
+                    <p className="max-w-[180px] truncate text-xs text-fg-muted">{row.name}</p>
+                  </td>
+                  <td className="px-3 py-2 text-fg">{row.type}</td>
+                  <td className="px-3 py-2 text-fg-muted">{row.category}</td>
+                  <td className="tabular px-3 py-2 text-end text-fg">{formatQty(row.shares)}</td>
+                  <td className="tabular px-3 py-2 text-end text-fg">{formatNumber(row.avgPrice)}</td>
+                  <td className="px-3 py-2 text-end">
+                    <div className="flex flex-col items-end gap-1">
+                      <span className="tabular text-fg">{formatNumber(row.lastBuyRate)}</span>
+                      <Badge tone={diffUp ? 'success' : 'danger'}>{formatPct(row.lastBuyDiffPct)}</Badge>
+                    </div>
+                  </td>
+                  <td className="tabular px-3 py-2 text-end text-fg">{formatNumber(row.currentPrice)}</td>
+                  <td className="tabular px-3 py-2 text-end text-fg">{formatPkr(row.marketValue)}</td>
+                  <td className="tabular px-3 py-2 text-end text-fg">{formatNumber(row.targetPct, 1)}</td>
+                  <td className="tabular px-3 py-2 text-end text-fg">{formatNumber(row.currentPct, 1)}</td>
+                  <td className={`tabular px-3 py-2 text-end ${row.gapPkr >= 0 ? 'text-success' : 'text-danger'}`}>
+                    {formatPkr(row.gapPkr)}
+                  </td>
+                  <td className="tabular px-3 py-2 text-end text-fg">{formatQty(row.buyShares)}</td>
+                  <td className="px-3 py-2">
+                    <Badge tone={signalTone(row.signal)}>{row.signal}</Badge>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}

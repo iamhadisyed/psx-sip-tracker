@@ -1,0 +1,29 @@
+# PSX / KTrade SIP Tracker — Cursor Rules
+
+## Stack
+- Frontend lives in `/frontend`: React + TypeScript + Vite + Tailwind CSS + Lucide icons.
+- Vite must set `base: './'` so a later GitHub Pages deploy can load assets from a relative path.
+- Server / DB (later tasks only): Google Sheets + a single `apps-script/Code.gs` file for zero-cost hosting.
+- Do not add Apps Script, GitHub Actions, or live Sheets wiring until a dedicated follow-up task.
+
+## Security
+- Never hardcode plaintext passwords, GitHub PATs, sync tokens, or live API URLs in source.
+- Frontend config comes from `.env`: `VITE_APPS_SCRIPT_URL` (and `VITE_USE_MOCK_DATA` for local demo).
+- Apps Script secrets (GitHub PAT, `SYNC_TOKEN`) belong in Script Properties only — never in `Code.gs` or committed files.
+- Commit `.env.example` only. Keep `.env` gitignored.
+
+## Local development
+- Bind the Vite dev server to `127.0.0.1:5173`.
+- Default to Mock/Demo data (`VITE_USE_MOCK_DATA=true`) so the UI can be reviewed on localhost before Google Sheets is connected.
+- Do not deploy to GitHub Pages until the user explicitly asks.
+
+## Fee rule (KTrade Classic)
+- If price ≤ PKR 20: commission = PKR 0.03 per share.
+- Else: commission = 0.15% of traded value.
+- SST = 15% of the brokerage fee. `total_fee = commission * 1.15`.
+- Total cost of a buy = (qty × price) + total_fee.
+
+## Workflow
+- Strict one-task-at-a-time discipline. Do not start the next task (Apps Script, GitHub Pages, live rates) until the current task is reviewed.
+- End every task with a `CHANGED FILES:` list and build verification (`npm run build` in `/frontend`).
+- Keep the app runnable on localhost with Mock/Demo data even when live URLs are empty.
