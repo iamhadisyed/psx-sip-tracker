@@ -27,7 +27,7 @@ export function ConfirmModal({
     <Modal open={open} title={title} onClose={onClose}>
       <p className="text-sm text-fg-muted">{message}</p>
       <div className="mt-5 flex justify-end gap-2">
-        <Button variant="secondary" onClick={onClose}>Cancel</Button>
+        <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
         <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm} disabled={busy} aria-busy={busy}>
           {busy ? <RefreshCw size={14} strokeWidth={1.75} className="animate-spin" /> : null}
           {busy ? 'Working…' : confirmLabel}

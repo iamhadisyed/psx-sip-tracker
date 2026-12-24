@@ -77,11 +77,11 @@ export function Header({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" size="sm" onClick={onAddTrade}>
+          <Button variant="secondary" size="sm" onClick={onAddTrade} disabled={saving || fetching}>
             <Plus size={16} strokeWidth={1.75} />
             Add Trade
           </Button>
-          <Button variant="secondary" size="sm" onClick={onAddDividend}>
+          <Button variant="secondary" size="sm" onClick={onAddDividend} disabled={saving || fetching}>
             <Wallet size={16} strokeWidth={1.75} />
             Add Dividend
           </Button>

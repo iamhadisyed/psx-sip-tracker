@@ -1,4 +1,4 @@
-import { Pencil, Trash2, X } from 'lucide-react'
+import { Pencil, RefreshCw, Trash2, X } from 'lucide-react'
 import { formatDate, formatNumber, formatPkr, formatQty, scheduleLabel } from '../lib/format'
 import type { Dividend, HoldingRow, Trade } from '../types'
 import { Badge } from './ui/Badge'
@@ -10,6 +10,7 @@ interface StockDrawerProps {
   dividends: Dividend[]
   onClose: () => void
   busy?: boolean
+  loading?: boolean
   onEditTrade: (trade: Trade) => void
   onDeleteTrade: (trade: Trade) => void
   onEditDividend: (dividend: Dividend) => void
@@ -22,12 +23,14 @@ export function StockDrawer({
   dividends,
   onClose,
   busy = false,
+  loading = false,
   onEditTrade,
   onDeleteTrade,
   onEditDividend,
   onDeleteDividend,
 }: StockDrawerProps) {
   const open = holding !== null
+  const locked = busy || loading
 
   return (
     <>
@@ -86,6 +89,15 @@ export function StockDrawer({
             </div>
 
             <div className="flex-1 overflow-y-auto px-5 py-4">
+              {loading || busy ? (
+                <div className="flex min-h-[240px] flex-col items-center justify-center gap-3 text-center">
+                  <RefreshCw size={24} strokeWidth={1.75} className="animate-spin text-accent" />
+                  <p className="text-sm text-fg-muted">
+                    {loading ? 'Loading trades & dividends...' : 'Saving changes...'}
+                  </p>
+                </div>
+              ) : (
+              <>
               <h3 className="mb-3 text-[17px] font-semibold text-fg">Buying history</h3>
               <div className="overflow-x-auto rounded-md border border-border">
                 <table className="w-full min-w-[560px] text-sm">
@@ -118,10 +130,10 @@ export function StockDrawer({
                         <td className="tabular whitespace-nowrap px-3 py-2 text-end font-semibold text-fg">{formatPkr(trade.totalCost, true)}</td>
                         <td className="px-2 py-2">
                           <div className="flex justify-end gap-1">
-                            <Button variant="ghost" size="sm" aria-label={`Edit trade ${trade.id}`} onClick={() => onEditTrade(trade)} disabled={busy}>
+                            <Button variant="ghost" size="sm" aria-label={`Edit trade ${trade.id}`} onClick={() => onEditTrade(trade)} disabled={locked}>
                               <Pencil size={14} strokeWidth={1.75} />
                             </Button>
-                            <Button variant="ghost" size="sm" aria-label={`Delete trade ${trade.id}`} onClick={() => onDeleteTrade(trade)} disabled={busy}>
+                            <Button variant="ghost" size="sm" aria-label={`Delete trade ${trade.id}`} onClick={() => onDeleteTrade(trade)} disabled={locked}>
                               <Trash2 size={14} strokeWidth={1.75} />
                             </Button>
                           </div>
@@ -160,10 +172,10 @@ export function StockDrawer({
                         <td className="tabular whitespace-nowrap px-3 py-2 text-end font-semibold text-fg">{formatPkr(dividend.total, true)}</td>
                         <td className="px-2 py-2">
                           <div className="flex justify-end gap-1">
-                            <Button variant="ghost" size="sm" aria-label={`Edit dividend ${dividend.id}`} onClick={() => onEditDividend(dividend)} disabled={busy}>
+                            <Button variant="ghost" size="sm" aria-label={`Edit dividend ${dividend.id}`} onClick={() => onEditDividend(dividend)} disabled={locked}>
                               <Pencil size={14} strokeWidth={1.75} />
                             </Button>
-                            <Button variant="ghost" size="sm" aria-label={`Delete dividend ${dividend.id}`} onClick={() => onDeleteDividend(dividend)} disabled={busy}>
+                            <Button variant="ghost" size="sm" aria-label={`Delete dividend ${dividend.id}`} onClick={() => onDeleteDividend(dividend)} disabled={locked}>
                               <Trash2 size={14} strokeWidth={1.75} />
                             </Button>
                           </div>
@@ -178,6 +190,8 @@ export function StockDrawer({
                 Schedule: {scheduleLabel(holding.schedule)}. Last fill {holding.lastBuyDate ? formatDate(holding.lastBuyDate) : '—'}.
                 KTrade Classic fees use PKR 0.03/share at or below PKR 20, otherwise 0.15% of traded value, plus 15% SST.
               </p>
+              </>
+              )}
             </div>
           </>
         ) : null}

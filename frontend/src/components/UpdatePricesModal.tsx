@@ -1,3 +1,4 @@
+import { RefreshCw } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import type { HoldingRow } from '../types'
 import { Modal } from './Modal'
@@ -85,8 +86,11 @@ export function UpdatePricesModal({ open, holdings, liveMode, busy, onClose, onS
         ) : null}
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save prices'}</Button>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button type="submit" disabled={busy} aria-busy={busy}>
+            {busy ? <RefreshCw size={14} strokeWidth={1.75} className="animate-spin" /> : null}
+            {busy ? 'Saving…' : 'Save prices'}
+          </Button>
         </div>
       </form>
     </Modal>

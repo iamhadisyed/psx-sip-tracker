@@ -1,3 +1,4 @@
+import { RefreshCw } from 'lucide-react'
 import { formatNumber, formatPct, formatPkr, formatQty } from '../lib/format'
 import { rebalanceBadges } from '../lib/portfolio'
 import type { HoldingRow, RebalanceBadge, TechSignal } from '../types'
@@ -6,6 +7,7 @@ import { Badge } from './ui/Badge'
 interface HoldingsTableProps {
   holdings: HoldingRow[]
   selectedSymbol: string | null
+  loadingSymbol?: string | null
   onSelect: (symbol: string) => void
 }
 
@@ -30,7 +32,7 @@ function techTooltip(row: HoldingRow): string {
   return `RSI: ${rsi} · MA50: ${ma}`
 }
 
-export function HoldingsTable({ holdings, selectedSymbol, onSelect }: HoldingsTableProps) {
+export function HoldingsTable({ holdings, selectedSymbol, loadingSymbol = null, onSelect }: HoldingsTableProps) {
   return (
     <section className="overflow-hidden rounded-lg border border-border bg-surface shadow-highlight">
       <div className="flex flex-col gap-1 border-b border-border px-5 py-4 sm:flex-row sm:items-end sm:justify-between">
@@ -78,6 +80,7 @@ export function HoldingsTable({ holdings, selectedSymbol, onSelect }: HoldingsTa
           <tbody>
             {holdings.map((row) => {
               const selected = selectedSymbol === row.symbol
+              const loading = loadingSymbol === row.symbol
               const diffUp = row.lastBuyDiffPct >= 0
               const badges = rebalanceBadges(row)
               return (
@@ -96,7 +99,10 @@ export function HoldingsTable({ holdings, selectedSymbol, onSelect }: HoldingsTa
                   }`}
                 >
                   <td className="px-3 py-2">
-                    <p className="font-semibold text-fg">{row.symbol}</p>
+                    <p className="flex items-center gap-2 font-semibold text-fg">
+                      {row.symbol}
+                      {loading ? <RefreshCw size={12} strokeWidth={1.75} className="animate-spin text-accent" /> : null}
+                    </p>
                     <p className="max-w-[180px] truncate text-xs text-fg-muted">{row.name}</p>
                   </td>
                   <td className="px-3 py-2 text-fg">{row.type}</td>

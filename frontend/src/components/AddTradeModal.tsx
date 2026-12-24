@@ -1,3 +1,4 @@
+import { RefreshCw } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { catalogType, normalizeTicker, psxCatalogBySymbol } from '../data/psxCatalog'
 import { ktradeFees } from '../lib/fees'
@@ -153,8 +154,9 @@ export function AddTradeModal({ open, holdings, draft, busy, onClose, onSubmit }
         </div>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button type="submit" disabled={busy} aria-busy={busy}>
+            {busy ? <RefreshCw size={14} strokeWidth={1.75} className="animate-spin" /> : null}
             {busy ? 'Saving…' : editing ? 'Update trade' : 'Save trade'}
           </Button>
         </div>

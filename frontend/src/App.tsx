@@ -61,6 +61,8 @@ export default function App() {
   const [fetching, setFetching] = useState(false)
   const [saving, setSaving] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
+  const [isDrawerLoading, setIsDrawerLoading] = useState(false)
+  const [sipSaving, setSipSaving] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [tradeOpen, setTradeOpen] = useState(false)
@@ -71,6 +73,7 @@ export default function App() {
   const [dividendDraft, setDividendDraft] = useState<DividendDraft | null>(null)
   const [pendingDelete, setPendingDelete] = useState<{ kind: 'trade' | 'dividend'; id: string; label: string } | null>(null)
   const sipTimer = useRef<number | null>(null)
+  const drawerRequest = useRef(0)
 
   const signals = useMemo(() => topBuySignals(holdings, 3), [holdings])
   const suggestedBuy = useMemo(() => nextSuggestedBuy(holdings), [holdings])
@@ -92,17 +95,6 @@ export default function App() {
     return mapped
   }, [])
 
-  const refreshDetails = useCallback(async (symbol: string | null) => {
-    if (!symbol) {
-      setSelectedTrades([])
-      setSelectedDividends([])
-      return
-    }
-    const details = await getStockDetails(symbol)
-    setSelectedTrades(details.trades.map(mapApiTrade).sort((a, b) => b.date.localeCompare(a.date)))
-    setSelectedDividends(details.dividends.map(mapApiDividend).sort((a, b) => b.date.localeCompare(a.date)))
-  }, [])
-
   const handleAuthFailure = useCallback((err: unknown) => {
     if (err instanceof ApiError && err.unauthorized && !isMockMode) {
       clearStoredToken()
@@ -110,6 +102,31 @@ export default function App() {
     }
     setError(err instanceof Error ? err.message : 'Something went wrong.')
   }, [])
+
+  const refreshDetails = useCallback(async (symbol: string | null) => {
+    const requestId = drawerRequest.current + 1
+    drawerRequest.current = requestId
+    if (!symbol) {
+      setSelectedTrades([])
+      setSelectedDividends([])
+      setIsDrawerLoading(false)
+      return
+    }
+    setIsDrawerLoading(true)
+    setSelectedTrades([])
+    setSelectedDividends([])
+    try {
+      const details = await getStockDetails(symbol)
+      if (drawerRequest.current !== requestId) return
+      setSelectedTrades(details.trades.map(mapApiTrade).sort((a, b) => b.date.localeCompare(a.date)))
+      setSelectedDividends(details.dividends.map(mapApiDividend).sort((a, b) => b.date.localeCompare(a.date)))
+    } catch (err) {
+      if (drawerRequest.current !== requestId) return
+      handleAuthFailure(err)
+    } finally {
+      if (drawerRequest.current === requestId) setIsDrawerLoading(false)
+    }
+  }, [handleAuthFailure])
 
   const loadDashboard = useCallback(async () => {
     try {
@@ -135,8 +152,8 @@ export default function App() {
   }, [needsLogin, previewLogin, loadDashboard])
 
   useEffect(() => {
-    void refreshDetails(selectedSymbol).catch(handleAuthFailure)
-  }, [selectedSymbol, refreshDetails, handleAuthFailure])
+    void refreshDetails(selectedSymbol)
+  }, [selectedSymbol, refreshDetails])
 
   async function refreshAfterMutation() {
     await applyDashboard()
@@ -209,15 +226,19 @@ export default function App() {
     setError(null)
     setFetching(false)
     setSaving(false)
+    setIsDrawerLoading(false)
+    setSipSaving(false)
   }
 
   function handleSipChange(value: number) {
     setMonthlySip(value)
     if (sipTimer.current) window.clearTimeout(sipTimer.current)
     sipTimer.current = window.setTimeout(() => {
+      setSipSaving(true)
       void updateConfig({ monthly_sip_pkr: value })
         .then(() => applyDashboard())
         .catch(handleAuthFailure)
+        .finally(() => setSipSaving(false))
     }, 400)
   }
 
@@ -247,8 +268,15 @@ export default function App() {
     return <PageLoader />
   }
 
+  const sheetBusy = fetching || saving || sipSaving || isDrawerLoading
+
   return (
     <div className="hero-glow min-h-svh">
+      {sheetBusy ? (
+        <div className="fixed inset-x-0 top-0 z-[60] h-1 overflow-hidden bg-accent-soft" role="progressbar" aria-label="Syncing with Google Sheets">
+          <div className="h-full w-1/3 animate-pulse bg-accent" />
+        </div>
+      ) : null}
       <Header
         status={status}
         fetching={fetching}
@@ -291,7 +319,7 @@ export default function App() {
             setTradeOpen(true)
           }}
         />
-        <SipHeader monthlySip={monthlySip} installments={installments} onMonthlySipChange={handleSipChange} />
+        <SipHeader monthlySip={monthlySip} installments={installments} saving={sipSaving} onMonthlySipChange={handleSipChange} />
         <KpiCards
           totalInvested={kpis.totalInvested}
           marketValue={kpis.marketValue}
@@ -301,7 +329,13 @@ export default function App() {
         <HoldingsTable
           holdings={holdings}
           selectedSymbol={selectedSymbol}
-          onSelect={setSelectedSymbol}
+          loadingSymbol={isDrawerLoading ? selectedSymbol : null}
+          onSelect={(symbol) => {
+            setSelectedSymbol(symbol)
+            setIsDrawerLoading(true)
+            setSelectedTrades([])
+            setSelectedDividends([])
+          }}
         />
       </main>
       <StockDrawer
@@ -309,6 +343,7 @@ export default function App() {
         trades={selectedTrades}
         dividends={selectedDividends}
         busy={saving}
+        loading={isDrawerLoading}
         onClose={() => setSelectedSymbol(null)}
         onEditTrade={(trade) => {
           setTradeDraft({
@@ -367,6 +402,9 @@ export default function App() {
             }
             await refreshAfterMutation()
             setTradeOpen(false)
+          } catch (err) {
+            handleAuthFailure(err)
+            throw err
           } finally {
             setSaving(false)
           }
@@ -396,6 +434,9 @@ export default function App() {
             }
             await refreshAfterMutation()
             setDividendOpen(false)
+          } catch (err) {
+            handleAuthFailure(err)
+            throw err
           } finally {
             setSaving(false)
           }
@@ -415,6 +456,9 @@ export default function App() {
             setPricesOpen(false)
             setStatus(isMockMode ? 'Updated just now (Mock)' : 'Prices updated manually')
             setNotice('Current prices saved.')
+          } catch (err) {
+            handleAuthFailure(err)
+            throw err
           } finally {
             setSaving(false)
           }

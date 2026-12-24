@@ -1,12 +1,14 @@
+import { RefreshCw } from 'lucide-react'
 import { formatPkr } from '../lib/format'
 
 interface SipHeaderProps {
   monthlySip: number
   installments: number
+  saving?: boolean
   onMonthlySipChange: (value: number) => void
 }
 
-export function SipHeader({ monthlySip, installments, onMonthlySipChange }: SipHeaderProps) {
+export function SipHeader({ monthlySip, installments, saving = false, onMonthlySipChange }: SipHeaderProps) {
   const divisor = installments > 0 ? installments : 2
   const installment = monthlySip / divisor
 
@@ -24,8 +26,9 @@ export function SipHeader({ monthlySip, installments, onMonthlySipChange }: SipH
         </div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <label className="block">
-            <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-muted">
+            <span className="mb-1.5 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-muted">
               Monthly amount
+              {saving ? <RefreshCw size={12} strokeWidth={1.75} className="animate-spin text-accent" /> : null}
             </span>
             <div className="flex h-11 items-center rounded-sm border border-border-strong bg-raised px-3 focus-within:shadow-ring">
               <span className="me-2 text-sm text-fg-muted">PKR</span>
