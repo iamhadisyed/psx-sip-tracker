@@ -3,17 +3,49 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 from typing import Any
 
 REQUEST_TIMEOUT = 60
-PRICE_COLUMNS = ("price", "current_price", "close", "Close")
-CHANGE_COLUMNS = ("change_pct", "day_change_pct", "change_percent", "pct_change")
 CLOSE_COLUMNS = ("close", "Close", "price")
+DATE_COLUMNS = ("date", "Date", "datetime", "time")
 HISTORY_DAYS = 90
+DPS_COMPANY_URL = "https://dps.psx.com.pk/company/{symbol}"
+DPS_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (compatible; PSX-SIP-Tracker/1.0)",
+    "Accept": "text/html,application/xhtml+xml",
+}
+QUOTE_CLOSE_RE = re.compile(
+    r'<div class="quote__close">\s*(?:Rs\.?)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*</div>',
+    re.IGNORECASE,
+)
+QUOTE_CHANGE_RE = re.compile(
+    r'<div class="change__percent">\s*\(\s*([+-]?[0-9]+(?:\.[0-9]+)?)%\s*\)',
+    re.IGNORECASE,
+)
+QUOTE_DATE_RE = re.compile(
+    r'<div class="quote__date">[^<]*As of\s+(?:[A-Za-z]{3},\s+)?([A-Za-z]{3})\s+(\d{1,2}),\s+(\d{4})',
+    re.IGNORECASE,
+)
+MONTHS = {
+    "jan": 1,
+    "feb": 2,
+    "mar": 3,
+    "apr": 4,
+    "may": 5,
+    "jun": 6,
+    "jul": 7,
+    "aug": 8,
+    "sep": 9,
+    "oct": 10,
+    "nov": 11,
+    "dec": 12,
+}
 
 
 def require_env(name: str) -> str:
@@ -30,7 +62,7 @@ def utc_now() -> str:
 
 def as_float(value: Any) -> float | None:
     try:
-        number = float(value)
+        number = float(str(value).replace(",", "").strip())
     except (TypeError, ValueError):
         return None
     if number != number:  # NaN
@@ -50,6 +82,52 @@ def first_number(row: Any, columns: tuple[str, ...]) -> float | None:
         if number is not None:
             return number
     return None
+
+
+def first_text(row: Any, columns: tuple[str, ...]) -> str:
+    for column in columns:
+        if hasattr(row, "get"):
+            raw = row.get(column)
+        elif hasattr(row, "__contains__") and column in row:
+            raw = row[column]
+        else:
+            raw = None
+        if raw is None:
+            continue
+        text = str(raw).strip()
+        if text and text.lower() != "nan":
+            return text
+    return ""
+
+
+def normalize_date(value: Any) -> str:
+    if value is None:
+        return ""
+    if hasattr(value, "strftime"):
+        try:
+            return value.strftime("%Y-%m-%d")
+        except (ValueError, OSError):
+            pass
+    text = str(value).strip()
+    if not text or text.lower() == "nan":
+        return ""
+    iso = re.match(r"^(\d{4}-\d{2}-\d{2})", text)
+    if iso:
+        return iso.group(1)
+    parsed = QUOTE_DATE_RE.search(f'<div class="quote__date">As of {text}')
+    if parsed:
+        return quote_date_iso(parsed.group(1), parsed.group(2), parsed.group(3))
+    return ""
+
+
+def quote_date_iso(month: str, day: str, year: str) -> str:
+    month_number = MONTHS.get(month[:3].lower())
+    if not month_number:
+        return ""
+    try:
+        return datetime(int(year), month_number, int(day)).strftime("%Y-%m-%d")
+    except ValueError:
+        return ""
 
 
 def parse_json_response(response: Any) -> dict[str, Any]:
@@ -80,49 +158,93 @@ def fetch_symbols(apps_script_url: str, sync_token: str) -> list[str]:
     return [str(symbol).strip().upper() for symbol in symbols if str(symbol).strip()]
 
 
-def quote_from_live(symbol: str) -> tuple[float, float] | None:
-    import psxdata
+def company_quote_html(html: str) -> str:
+    start = html.find('class="company__quote"')
+    if start < 0:
+        start = html.find("class='company__quote'")
+    if start < 0:
+        return html
+    end = html.find('class="quote__stats"', start)
+    if end < 0:
+        end = start + 5000
+    return html[start:end]
 
-    quote = psxdata.quote(symbol, cache=False)
-    if quote is None or getattr(quote, "empty", True):
+
+def quote_from_dps(symbol: str) -> tuple[float, float, str] | None:
+    import requests
+
+    response = requests.get(
+        DPS_COMPANY_URL.format(symbol=symbol),
+        headers=DPS_HEADERS,
+        timeout=REQUEST_TIMEOUT,
+    )
+    response.raise_for_status()
+    block = company_quote_html(response.text)
+    close_match = QUOTE_CLOSE_RE.search(block)
+    if not close_match:
         return None
-    row = quote.iloc[0]
-    price = first_number(row, PRICE_COLUMNS)
-    if price is None or price <= 0:
-        return None
-    change = first_number(row, CHANGE_COLUMNS)
-    return price, 0.0 if change is None else change
-
-
-def quote_from_close(symbol: str) -> tuple[float, float] | None:
-    import psxdata
-
-    history = psxdata.stocks(symbol, cache=False)
-    if history is None or getattr(history, "empty", True):
-        return None
-    last = history.iloc[-1]
-    price = first_number(last, CLOSE_COLUMNS)
+    price = as_float(close_match.group(1))
     if price is None or price <= 0:
         return None
     change = 0.0
-    if len(history) >= 2:
-        previous = first_number(history.iloc[-2], CLOSE_COLUMNS)
-        if previous and previous > 0:
+    change_match = QUOTE_CHANGE_RE.search(block)
+    if change_match:
+        parsed_change = as_float(change_match.group(1))
+        if parsed_change is not None:
+            change = parsed_change
+    price_date = ""
+    date_match = QUOTE_DATE_RE.search(block)
+    if date_match:
+        price_date = quote_date_iso(date_match.group(1), date_match.group(2), date_match.group(3))
+    return price, change, price_date
+
+
+def quote_from_close(symbol: str) -> tuple[float, float, str] | None:
+    points = history_points(symbol)
+    if not points:
+        return None
+    price_date, price = points[-1]
+    change = 0.0
+    if len(points) >= 2:
+        previous = points[-2][1]
+        if previous > 0:
             change = ((price - previous) / previous) * 100
-    return price, change
+    return price, change, price_date
 
 
-def history_closes(symbol: str) -> list[float]:
+def history_points(symbol: str) -> list[tuple[str, float]]:
     import psxdata
 
     history = psxdata.stocks(symbol, cache=False)
     if history is None or getattr(history, "empty", True):
         return []
-    closes: list[float] = []
+    points: list[tuple[str, float]] = []
     for index in range(len(history)):
-        price = first_number(history.iloc[index], CLOSE_COLUMNS)
-        if price is not None and price > 0:
-            closes.append(price)
+        row = history.iloc[index]
+        price = first_number(row, CLOSE_COLUMNS)
+        price_date = normalize_date(first_text(row, DATE_COLUMNS) or getattr(row, "name", ""))
+        if price is None or price <= 0:
+            continue
+        points.append((price_date, price))
+    dated = [point for point in points if point[0]]
+    if dated:
+        dated.sort(key=lambda item: item[0])
+        return dated
+    points.reverse()
+    return points
+
+
+def closes_for_indicators(symbol: str, price: float, price_date: str) -> list[float]:
+    points = history_points(symbol)
+    if price_date:
+        points = [point for point in points if not point[0] or point[0] <= price_date]
+        if points and points[-1][0] == price_date:
+            points[-1] = (price_date, price)
+        else:
+            points.append((price_date, price))
+    elif not points or abs(points[-1][1] - price) > 1e-9:
+        points.append((price_date, price))
+    closes = [close for _, close in points]
     return closes[-HISTORY_DAYS:]
 
 
@@ -172,7 +294,7 @@ def tech_signal(price: float, rsi: float | None, ma: float | None) -> str | None
 
 def attach_indicators(symbol: str, row: dict[str, Any]) -> dict[str, Any]:
     try:
-        closes = history_closes(symbol)
+        closes = closes_for_indicators(symbol, float(row["current_price"]), str(row.get("price_date") or ""))
         rsi = rsi_14(closes)
         ma = ma_50(closes)
         signal = tech_signal(float(row["current_price"]), rsi, ma)
@@ -189,41 +311,47 @@ def attach_indicators(symbol: str, row: dict[str, Any]) -> dict[str, Any]:
     return row
 
 
-def fetch_symbol_price(symbol: str) -> dict[str, Any] | None:
-    import psxdata
+def build_price_row(symbol: str, price: float, change: float, price_date: str, source: str) -> dict[str, Any]:
+    return attach_indicators(symbol, {
+        "symbol": symbol,
+        "current_price": round(price, 4),
+        "price": round(price, 4),
+        "day_change_pct": round(change, 4),
+        "updated_at": utc_now(),
+        "price_date": price_date,
+        "source": source,
+    })
 
+
+def fetch_symbol_price(symbol: str) -> dict[str, Any] | None:
     try:
-        live = quote_from_live(symbol)
+        live = quote_from_dps(symbol)
         if live:
-            price, change = live
-            return attach_indicators(symbol, {
-                "symbol": symbol,
-                "current_price": round(price, 4),
-                "price": round(price, 4),
-                "day_change_pct": round(change, 4),
-                "updated_at": utc_now(),
-                "source": "quote",
-            })
+            price, change, price_date = live
+            return build_price_row(symbol, price, change, price_date, "dps_quote")
     except Exception as exc:  # noqa: BLE001 - keep the batch alive if one ticker fails
-        print(f"WARN: live quote failed for {symbol}: {exc}")
+        print(f"WARN: DPS quote failed for {symbol}: {exc}")
 
     try:
         fallback = quote_from_close(symbol)
         if fallback:
-            price, change = fallback
-            print(f"INFO: using latest close for {symbol}")
-            return attach_indicators(symbol, {
-                "symbol": symbol,
-                "current_price": round(price, 4),
-                "price": round(price, 4),
-                "day_change_pct": round(change, 4),
-                "updated_at": utc_now(),
-                "source": "close",
-            })
+            price, change, price_date = fallback
+            print(f"INFO: using latest historical close for {symbol}")
+            return build_price_row(symbol, price, change, price_date, "history_close")
     except Exception as exc:  # noqa: BLE001
         print(f"WARN: close fallback failed for {symbol}: {exc}")
 
     return None
+
+
+def log_symbol(row: dict[str, Any]) -> None:
+    rsi = row.get("rsi_14")
+    ma = row.get("ma_50")
+    print(
+        f"[{row['symbol']}] price={row['current_price']} source={row['source']} "
+        f"price_date={row.get('price_date') or ''} rsi_14={'' if rsi is None else rsi} "
+        f"ma_50={'' if ma is None else ma}"
+    )
 
 
 def post_prices(apps_script_url: str, sync_token: str, prices: list[dict[str, Any]]) -> Any:
@@ -235,6 +363,7 @@ def post_prices(apps_script_url: str, sync_token: str, prices: list[dict[str, An
             "price": item.get("price", item["current_price"]),
             "day_change_pct": item["day_change_pct"],
             "updated_at": item["updated_at"],
+            "price_date": item.get("price_date") or "",
         }
         if item.get("rsi_14") is not None:
             row["rsi_14"] = item["rsi_14"]
@@ -259,17 +388,42 @@ def post_prices(apps_script_url: str, sync_token: str, prices: list[dict[str, An
     return response
 
 
-def main() -> int:
-    apps_script_url = require_env("APPS_SCRIPT_URL")
-    sync_token = require_env("SYNC_TOKEN")
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Fetch PSX quotes and update the Prices sheet.")
+    parser.add_argument("--dry-run", action="store_true", help="Fetch quotes and print them without posting.")
+    parser.add_argument("--symbol", action="append", default=[], help="Limit the run to one or more symbols.")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    requested = [str(symbol).strip().upper() for symbol in args.symbol if str(symbol).strip()]
+    apps_script_url = ""
+    sync_token = ""
+    if not args.dry_run:
+        apps_script_url = require_env("APPS_SCRIPT_URL")
+        sync_token = require_env("SYNC_TOKEN")
+
     try:
-        import psxdata  # noqa: F401
         import requests  # noqa: F401
     except ImportError as exc:
         print(f"ERROR: missing dependency ({exc}). Run: pip install -r scripts/requirements.txt", file=sys.stderr)
         return 1
 
-    symbols = fetch_symbols(apps_script_url, sync_token)
+    if not args.dry_run:
+        try:
+            import psxdata  # noqa: F401
+        except ImportError as exc:
+            print(f"ERROR: missing dependency ({exc}). Run: pip install -r scripts/requirements.txt", file=sys.stderr)
+            return 1
+
+    if requested:
+        symbols = requested
+    else:
+        if args.dry_run:
+            print("ERROR: --dry-run requires --symbol, or set APPS_SCRIPT_URL and SYNC_TOKEN.", file=sys.stderr)
+            return 1
+        symbols = fetch_symbols(apps_script_url, sync_token)
     print(f"Active symbols: {len(symbols)}")
 
     prices: list[dict[str, Any]] = []
@@ -281,10 +435,7 @@ def main() -> int:
             print(f"SKIP: {symbol}")
             continue
         prices.append(row)
-        print(
-            f"OK: {symbol} {row['current_price']} "
-            f"({row['day_change_pct']}%) via {row['source']}"
-        )
+        log_symbol(row)
 
     print(f"fetched {len(prices)} / {len(symbols)} symbols")
     if skipped:
@@ -293,6 +444,10 @@ def main() -> int:
     if not prices:
         print("ERROR: no prices fetched; skipping Apps Script update.", file=sys.stderr)
         return 1
+
+    if args.dry_run:
+        print("dry-run: skipped Apps Script update")
+        return 0
 
     response = post_prices(apps_script_url, sync_token, prices)
     print(f"Apps Script HTTP status: {response.status_code}")

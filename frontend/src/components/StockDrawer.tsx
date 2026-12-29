@@ -1,5 +1,5 @@
 import { Pencil, RefreshCw, Trash2, X } from 'lucide-react'
-import { formatAsOf, formatDate, formatNumber, formatPkr, formatQty, scheduleLabel } from '../lib/format'
+import { formatDate, formatNumber, formatPkr, formatQty, holdingAsOf, scheduleLabel } from '../lib/format'
 import { rebalanceBadges, signalReason } from '../lib/portfolio'
 import type { Dividend, HoldingRow, Trade } from '../types'
 import { Badge } from './ui/Badge'
@@ -68,9 +68,9 @@ export function StockDrawer({
                   {holding.techSignal ? <Badge tone="accent">{holding.techSignal}</Badge> : null}
                 </div>
                 <p className="mt-2 text-xs text-fg-muted">{signalReason(holding)}</p>
-                {holding.priceUpdatedAt ? (
-                  <p className="mt-1 text-xs text-fg-muted" title={holding.priceUpdatedAt}>
-                    {formatAsOf(holding.priceUpdatedAt)}
+                {holdingAsOf(holding.priceDate, holding.priceUpdatedAt) ? (
+                  <p className="mt-1 text-xs text-fg-muted" title={holding.priceDate || holding.priceUpdatedAt}>
+                    {holdingAsOf(holding.priceDate, holding.priceUpdatedAt)}
                   </p>
                 ) : null}
               </div>
@@ -95,7 +95,9 @@ export function StockDrawer({
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-muted">Current</p>
                 <p className="tabular font-semibold text-fg">{formatNumber(holding.currentPrice)}</p>
-                {holding.priceUpdatedAt ? <p className="text-[11px] text-fg-muted">{formatAsOf(holding.priceUpdatedAt)}</p> : null}
+                {holdingAsOf(holding.priceDate, holding.priceUpdatedAt) ? (
+                  <p className="text-[11px] text-fg-muted">{holdingAsOf(holding.priceDate, holding.priceUpdatedAt)}</p>
+                ) : null}
               </div>
             </div>
 

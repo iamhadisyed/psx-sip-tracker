@@ -50,6 +50,7 @@ export interface DashboardHolding {
   ma_50?: number | string | null
   tech_signal?: string | null
   price_updated_at?: string
+  price_date?: string
 }
 
 export interface DashboardResponse {

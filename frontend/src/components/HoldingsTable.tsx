@@ -1,5 +1,5 @@
 import { RefreshCw } from 'lucide-react'
-import { formatAsOf, formatNumber, formatPct, formatPkr, formatQty } from '../lib/format'
+import { formatNumber, formatPct, formatPkr, formatQty, holdingAsOf } from '../lib/format'
 import { rebalanceBadges, signalReason } from '../lib/portfolio'
 import type { HoldingRow, RebalanceBadge, TechSignal } from '../types'
 import { Badge } from './ui/Badge'
@@ -87,7 +87,7 @@ export function HoldingsTable({ holdings, selectedSymbol, loadingSymbol = null, 
               const diffUp = row.lastBuyDiffPct >= 0
               const badges = rebalanceBadges(row)
               const reason = signalReason(row)
-              const asOf = formatAsOf(row.priceUpdatedAt || '')
+              const asOf = holdingAsOf(row.priceDate, row.priceUpdatedAt)
               const avgCost = row.avgCostInclFee ?? (row.shares > 0 ? row.invested / row.shares : 0)
               return (
                 <tr

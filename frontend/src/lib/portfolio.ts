@@ -180,6 +180,7 @@ export function buildPortfolio(
       ma50: null,
       techSignal: '',
       priceUpdatedAt: '',
+      priceDate: '',
       avgCostInclFee: row.shares > 0 ? row.invested / row.shares : 0,
     }
   })

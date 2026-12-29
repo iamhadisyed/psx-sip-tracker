@@ -114,6 +114,7 @@ export const mockStore = {
         ma_50: mockTechSignals[row.symbol]?.ma_50 ?? '',
         tech_signal: mockTechSignals[row.symbol]?.tech_signal ?? '',
         price_updated_at: state.pricesUpdatedAt,
+        price_date: todayIso(),
       })),
       prices_updated_at: state.pricesUpdatedAt,
       prices_last_synced: state.pricesUpdatedAt,

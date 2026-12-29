@@ -49,9 +49,14 @@ export function formatDate(iso: string): string {
 
 export function formatAsOf(iso: string): string {
   if (!iso) return ''
-  const date = new Date(iso)
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(iso.trim())
+  const date = dateOnly ? new Date(`${iso.trim()}T12:00:00+05:00`) : new Date(iso)
   if (Number.isNaN(date.getTime())) return ''
   return `As of ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'Asia/Karachi' })}`
+}
+
+export function holdingAsOf(priceDate?: string, priceUpdatedAt?: string): string {
+  return formatAsOf((priceDate || '').trim() || (priceUpdatedAt || '').trim())
 }
 
 export function formatSyncedAt(iso: string): string {

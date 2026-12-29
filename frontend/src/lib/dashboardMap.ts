@@ -62,6 +62,7 @@ export function mapHolding(row: DashboardHolding): HoldingRow {
     ma50: optionalNumber(row.ma_50),
     techSignal: asTechSignal(row.tech_signal),
     priceUpdatedAt: String(row.price_updated_at || ''),
+    priceDate: String(row.price_date || '').slice(0, 10),
     avgCostInclFee: (Number(row.shares_held) || 0) > 0 ? (Number(row.invested) || 0) / (Number(row.shares_held) || 1) : 0,
   }
 }

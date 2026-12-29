@@ -12,7 +12,7 @@ var SHEET_HEADERS = {
   Trades: ['id', 'date', 'symbol', 'trade_type', 'quantity', 'price_pkr', 'commission_pkr', 'sst_pkr', 'total_cost_pkr', 'broker', 'notes'],
   Dividends: ['id', 'date', 'symbol', 'net_amount_pkr', 'notes'],
   Schedules: ['symbol', 'frequency', 'next_due_date', 'target_amount_pkr', 'is_active'],
-  Prices: ['symbol', 'current_price', 'day_change_pct', 'updated_at', 'rsi_14', 'ma_50', 'tech_signal']
+  Prices: ['symbol', 'current_price', 'day_change_pct', 'updated_at', 'rsi_14', 'ma_50', 'tech_signal', 'price_date']
 };
 
 var CONFIG_DEFAULTS = {
@@ -616,29 +616,22 @@ function updatePrices_(payload) {
         ? toNumber_(item.ma_50, '')
         : (existing.ma_50 || '');
       var tech = item.tech_signal ? String(item.tech_signal) : (existing.tech_signal || '');
-      var values = [symbol, price, change, updatedAt, rsi, ma, tech];
+      var priceDate = formatPriceDate_(item.price_date || existing.price_date || '');
+      var record = {
+        symbol: symbol,
+        current_price: price,
+        day_change_pct: change,
+        updated_at: updatedAt,
+        rsi_14: rsi,
+        ma_50: ma,
+        tech_signal: tech,
+        price_date: priceDate
+      };
+      writePriceRecord_(sheet, rowIndex === -1 ? -1 : rowIndex + 2, record);
       if (rowIndex === -1) {
-        sheet.appendRow(values);
-        table.push({
-          symbol: symbol,
-          current_price: price,
-          day_change_pct: change,
-          updated_at: updatedAt,
-          rsi_14: rsi,
-          ma_50: ma,
-          tech_signal: tech
-        });
+        table.push(record);
       } else {
-        sheet.getRange(rowIndex + 2, 1, 1, 7).setValues([values]);
-        table[rowIndex] = {
-          symbol: symbol,
-          current_price: price,
-          day_change_pct: change,
-          updated_at: updatedAt,
-          rsi_14: rsi,
-          ma_50: ma,
-          tech_signal: tech
-        };
+        table[rowIndex] = record;
       }
       updated += 1;
     });
@@ -770,6 +763,7 @@ function buildHoldingMetrics_(holding, trades, priceRow) {
     last_buy_date: lastBuyDate,
     current_price: currentPrice,
     price_updated_at: priceRow && priceRow.updated_at ? String(priceRow.updated_at) : '',
+    price_date: priceRow ? formatPriceDate_(priceRow.price_date) : '',
     rsi_14: optionalNumber_(priceRow ? priceRow.rsi_14 : ''),
     ma_50: optionalNumber_(priceRow ? priceRow.ma_50 : ''),
     tech_signal: priceRow && priceRow.tech_signal ? String(priceRow.tech_signal) : '',
@@ -912,6 +906,35 @@ function ensurePriceColumns_() {
       sheet.getRange(1, headers.length).setValue(header);
     }
   });
+}
+
+function sheetForPrices_() {
+  ensurePriceColumns_();
+  return getSheet_('Prices');
+}
+
+function priceHeaders_(sheet) {
+  var lastCol = Math.max(sheet.getLastColumn(), 1);
+  return sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (header) {
+    return String(header || '').trim();
+  });
+}
+
+function writePriceRecord_(sheet, rowNumber, record) {
+  var headers = priceHeaders_(sheet);
+  var values = headers.map(function (header) {
+    return record[header] !== undefined && record[header] !== null ? record[header] : '';
+  });
+  if (rowNumber === -1) {
+    sheet.appendRow(values);
+  } else {
+    sheet.getRange(rowNumber, 1, 1, values.length).setValues([values]);
+  }
+}
+
+function formatPriceDate_(value) {
+  if (value === '' || value === null || value === undefined) return '';
+  return formatDateValue_(value);
 }
 
 function optionalNumber_(value) {
@@ -1112,7 +1135,16 @@ function ensureHoldingAndPrice_(symbol, name, sector, price) {
   var priceIndex = findRowIndex_(prices, 'symbol', normalized);
   if (priceIndex === -1) {
     ensurePriceColumns_();
-    appendRow_('Prices', [normalized, toNumber_(price, 0), 0, nowIso_(), '', '', '']);
+    writePriceRecord_(sheetForPrices_(), -1, {
+      symbol: normalized,
+      current_price: toNumber_(price, 0),
+      day_change_pct: 0,
+      updated_at: nowIso_(),
+      rsi_14: '',
+      ma_50: '',
+      tech_signal: '',
+      price_date: ''
+    });
   }
 }
 

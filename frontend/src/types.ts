@@ -62,6 +62,7 @@ export interface HoldingRow {
   ma50?: number | null
   techSignal?: TechSignal | ''
   priceUpdatedAt?: string
+  priceDate?: string
   avgCostInclFee?: number
 }
 
