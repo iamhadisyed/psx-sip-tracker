@@ -49,6 +49,7 @@ export interface DashboardHolding {
   rsi_14?: number | string | null
   ma_50?: number | string | null
   tech_signal?: string | null
+  price_updated_at?: string
 }
 
 export interface DashboardResponse {
@@ -56,6 +57,7 @@ export interface DashboardResponse {
   kpis: DashboardKpis
   holdings: DashboardHolding[]
   prices_updated_at?: string
+  prices_last_synced?: string
 }
 
 export interface StockDetailsResponse {

@@ -1,6 +1,6 @@
 import { RefreshCw } from 'lucide-react'
-import { formatNumber, formatPct, formatPkr, formatQty } from '../lib/format'
-import { rebalanceBadges } from '../lib/portfolio'
+import { formatAsOf, formatNumber, formatPct, formatPkr, formatQty } from '../lib/format'
+import { rebalanceBadges, signalReason } from '../lib/portfolio'
 import type { HoldingRow, RebalanceBadge, TechSignal } from '../types'
 import { Badge } from './ui/Badge'
 
@@ -39,6 +39,7 @@ export function HoldingsTable({ holdings, selectedSymbol, loadingSymbol = null, 
         <div>
           <h2 className="text-[17px] font-semibold text-fg">Holdings & Rebalancing</h2>
           <p className="text-sm text-fg-muted">Click a row to open buying history and the SIP schedule.</p>
+          <p className="text-xs text-fg-muted">Signals use recent PSX daily closes (RSI-14 and MA50) plus your target allocation rules.</p>
         </div>
         <p className="text-sm text-fg-muted">{holdings.length} names</p>
       </div>
@@ -46,7 +47,7 @@ export function HoldingsTable({ holdings, selectedSymbol, loadingSymbol = null, 
         <p className="px-5 py-8 text-sm text-fg-muted">No holdings yet — click Log Buy to add your first trade</p>
       ) : (
       <div className="overflow-x-auto">
-        <table className="min-w-[1280px] w-full border-collapse text-sm">
+        <table className="min-w-[1560px] w-full border-collapse text-sm">
           <thead>
             <tr className="border-b border-border text-start">
               {[
@@ -57,6 +58,8 @@ export function HoldingsTable({ holdings, selectedSymbol, loadingSymbol = null, 
                 'Avg Price',
                 'Last Buy Rate',
                 'Current Price',
+                'Total Invested (incl. fee)',
+                'Avg Cost / Share (incl. fee)',
                 'Market Value',
                 'Target %',
                 'Current %',
@@ -67,7 +70,7 @@ export function HoldingsTable({ holdings, selectedSymbol, loadingSymbol = null, 
                 <th
                   key={label}
                   className={`px-3 py-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-subtle ${
-                    ['Shares', 'Avg Price', 'Last Buy Rate', 'Current Price', 'Market Value', 'Target %', 'Current %', 'Gap (PKR)', 'Buy Shares'].includes(label)
+                    ['Shares', 'Avg Price', 'Last Buy Rate', 'Current Price', 'Total Invested (incl. fee)', 'Avg Cost / Share (incl. fee)', 'Market Value', 'Target %', 'Current %', 'Gap (PKR)', 'Buy Shares'].includes(label)
                       ? 'text-end'
                       : 'text-start'
                   }`}
@@ -83,6 +86,9 @@ export function HoldingsTable({ holdings, selectedSymbol, loadingSymbol = null, 
               const loading = loadingSymbol === row.symbol
               const diffUp = row.lastBuyDiffPct >= 0
               const badges = rebalanceBadges(row)
+              const reason = signalReason(row)
+              const asOf = formatAsOf(row.priceUpdatedAt || '')
+              const avgCost = row.avgCostInclFee ?? (row.shares > 0 ? row.invested / row.shares : 0)
               return (
                 <tr
                   key={row.symbol}
@@ -115,7 +121,14 @@ export function HoldingsTable({ holdings, selectedSymbol, loadingSymbol = null, 
                       <Badge tone={diffUp ? 'success' : 'danger'}>{formatPct(row.lastBuyDiffPct)}</Badge>
                     </div>
                   </td>
-                  <td className="tabular px-3 py-2 text-end text-fg">{formatNumber(row.currentPrice)}</td>
+                  <td className="px-3 py-2 text-end" title={asOf || undefined}>
+                    <div className="flex flex-col items-end">
+                      <span className="tabular text-fg">{formatNumber(row.currentPrice)}</span>
+                      {asOf ? <span className="text-[11px] text-fg-muted">{asOf}</span> : null}
+                    </div>
+                  </td>
+                  <td className="tabular px-3 py-2 text-end text-fg">{formatPkr(row.invested, true)}</td>
+                  <td className="tabular px-3 py-2 text-end text-fg">{formatPkr(avgCost, true)}</td>
                   <td className="tabular px-3 py-2 text-end text-fg">{formatPkr(row.marketValue)}</td>
                   <td className="tabular px-3 py-2 text-end text-fg">{formatNumber(row.targetPct, 1)}</td>
                   <td className="tabular px-3 py-2 text-end text-fg">{formatNumber(row.currentPct, 1)}</td>
@@ -123,17 +136,20 @@ export function HoldingsTable({ holdings, selectedSymbol, loadingSymbol = null, 
                     {formatPkr(row.gapPkr)}
                   </td>
                   <td className="tabular px-3 py-2 text-end text-fg">{formatQty(row.buyShares)}</td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2" title={reason}>
                     <div className="flex flex-wrap gap-1">
                       {badges.map((badge) => (
-                        <Badge key={badge} tone={badgeTone(badge)}>{badge}</Badge>
+                        <span key={badge} title={reason}>
+                          <Badge tone={badgeTone(badge)}>{badge}</Badge>
+                        </span>
                       ))}
                       {row.techSignal ? (
-                        <span title={techTooltip(row)}>
+                        <span title={`${reason} · ${techTooltip(row)}`}>
                           <Badge tone={techTone(row.techSignal)}>{row.techSignal}</Badge>
                         </span>
                       ) : null}
                     </div>
+                    <p className="mt-1 max-w-[240px] text-[11px] text-fg-muted">{reason}</p>
                   </td>
                 </tr>
               )

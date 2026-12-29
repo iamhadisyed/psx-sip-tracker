@@ -2,7 +2,7 @@ import { RefreshCw } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { catalogType, normalizeTicker, psxCatalogBySymbol } from '../data/psxCatalog'
 import { ktradeFees } from '../lib/fees'
-import { formatPkr } from '../lib/format'
+import { formatNumber, formatPkr } from '../lib/format'
 import type { HoldingRow } from '../types'
 import { Modal } from './Modal'
 import { SymbolPicker } from './SymbolPicker'
@@ -146,8 +146,8 @@ export function AddTradeModal({ open, holdings, draft, busy, onClose, onSubmit }
         </label>
         <div className="rounded-md border border-border bg-raised p-3 text-sm">
           <p className="text-fg-muted">KTrade Classic fee preview</p>
-          <p className="tabular mt-1 text-fg">Commission {formatPkr(fees.commission, true)}</p>
-          <p className="tabular text-fg">SST {formatPkr(fees.sst, true)}</p>
+          <p className="tabular mt-1 text-fg">Qty × Price {formatNumber(quantity || 0, 0)} × {formatPkr(price || 0, true).replace('PKR ', '')} = {formatPkr(gross, true)}</p>
+          <p className="tabular text-fg">Brokerage + SST {formatNumber(fees.commission)} + {formatNumber(fees.sst)} = {formatNumber(fees.totalFee)}</p>
           <p className="tabular font-semibold text-fg">
             Total {tradeType === 'SELL' ? 'proceeds' : 'cost'} {formatPkr(totalCost, true)}
           </p>

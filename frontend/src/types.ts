@@ -61,6 +61,8 @@ export interface HoldingRow {
   rsi14?: number | null
   ma50?: number | null
   techSignal?: TechSignal | ''
+  priceUpdatedAt?: string
+  avgCostInclFee?: number
 }
 
 export interface PortfolioSnapshot {

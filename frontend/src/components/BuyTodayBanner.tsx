@@ -79,6 +79,7 @@ export function BuyTodayBanner({
         <div>
           <h2 className="text-[17px] font-semibold text-fg">Buy Today</h2>
           {callout}
+          <p className="mt-1 text-xs text-fg-muted">Signals use recent PSX daily closes (RSI-14 and MA50) plus your target allocation rules.</p>
         </div>
       </div>
       <ul className="grid gap-3 lg:grid-cols-3">

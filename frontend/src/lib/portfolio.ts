@@ -1,5 +1,4 @@
 import { ktradeFees } from './fees'
-import { scheduleLabel } from './format'
 import type {
   BuySignal,
   Dividend,
@@ -75,6 +74,25 @@ export function rebalanceBadges(row: HoldingRow): RebalanceBadge[] {
     badges.push('BELOW AVG')
   }
   return badges
+}
+
+export function signalReason(row: HoldingRow): string {
+  const parts: string[] = []
+  if (row.rsi14 != null && row.techSignal) {
+    parts.push(`RSI ${row.rsi14.toFixed(1)} (${row.techSignal})`)
+  }
+  if (row.ma50 != null && row.currentPrice > 0) {
+    parts.push(`${row.currentPrice < row.ma50 ? 'Below' : 'Above'} MA50 (${row.ma50.toFixed(2)})`)
+  }
+  const badges = rebalanceBadges(row)
+  if (badges.includes('OVERWEIGHT')) {
+    parts.push(`Overweight by PKR ${Math.abs(row.gapPkr).toFixed(0)}`)
+  } else if (row.gapPkr > 0) {
+    parts.push(`Underweight by PKR ${row.gapPkr.toFixed(0)}`)
+  } else if (badges[0]) {
+    parts.push(badges[0])
+  }
+  return parts.join(' · ') || 'No signal data yet'
 }
 
 export function nextSuggestedBuy(holdings: HoldingRow[]): HoldingRow | null {
@@ -161,6 +179,8 @@ export function buildPortfolio(
       rsi14: null,
       ma50: null,
       techSignal: '',
+      priceUpdatedAt: '',
+      avgCostInclFee: row.shares > 0 ? row.invested / row.shares : 0,
     }
   })
 
@@ -190,7 +210,7 @@ export function topBuySignals(holdings: HoldingRow[], limit = 3): BuySignal[] {
       gapPkr: row.gapPkr,
       currentPrice: row.currentPrice,
       schedule: row.schedule,
-      reason: `${scheduleLabel(row.schedule)} · ${row.currentPct.toFixed(1)}% vs ${row.targetPct.toFixed(0)}% target`,
+      reason: signalReason(row),
     }))
 }
 

@@ -1,4 +1,6 @@
 import { LogOut, PencilLine, Plus, RefreshCw, Trash2, Wallet } from 'lucide-react'
+import { formatSyncedAt, isPriceStale } from '../lib/format'
+import { Badge } from './ui/Badge'
 import { Button } from './ui/Button'
 import { ThemeToggle } from './ThemeToggle'
 
@@ -15,6 +17,7 @@ interface HeaderProps {
   onLogout?: () => void
   onResetData?: () => void
   hasPortfolioData: boolean
+  pricesLastSynced: string
 }
 
 export function Header({
@@ -30,7 +33,9 @@ export function Header({
   onLogout,
   onResetData,
   hasPortfolioData,
+  pricesLastSynced,
 }: HeaderProps) {
+  const stale = isPriceStale(pricesLastSynced)
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-canvas/80 backdrop-blur">
       <div className="mx-auto flex max-w-[1440px] flex-col gap-4 px-4 py-4 lg:px-8">
@@ -52,6 +57,10 @@ export function Header({
             <div className="text-end">
               <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-muted">Rates</p>
               <p className="text-sm text-fg">{status}</p>
+              <div className="mt-1 flex flex-wrap justify-end gap-1">
+                <Badge tone="neutral">{formatSyncedAt(pricesLastSynced)}</Badge>
+                {stale ? <Badge tone="warning">Price older than 1 business day</Badge> : null}
+              </div>
             </div>
             <ThemeToggle />
             <Button

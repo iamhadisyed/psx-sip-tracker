@@ -1,6 +1,7 @@
 import { mockInstruments } from '../data/mockPortfolio'
 import { psxCatalogBySymbol } from '../data/psxCatalog'
 import type { DashboardHolding, DashboardResponse } from './api'
+import { ktradeFees } from './fees'
 import { resolveNextDueDate } from './portfolio'
 import type { HoldingRow, InstrumentType, ScheduleFrequency, Signal, TechSignal, Trade } from '../types'
 
@@ -60,6 +61,8 @@ export function mapHolding(row: DashboardHolding): HoldingRow {
     rsi14: optionalNumber(row.rsi_14),
     ma50: optionalNumber(row.ma_50),
     techSignal: asTechSignal(row.tech_signal),
+    priceUpdatedAt: String(row.price_updated_at || ''),
+    avgCostInclFee: (Number(row.shares_held) || 0) > 0 ? (Number(row.invested) || 0) / (Number(row.shares_held) || 1) : 0,
   }
 }
 
@@ -67,21 +70,26 @@ export function mapDashboard(data: DashboardResponse) {
   return {
     holdings: data.holdings.map(mapHolding),
     kpis: data.kpis,
-    pricesUpdatedAt: data.prices_updated_at || '',
+    pricesUpdatedAt: data.prices_last_synced || data.prices_updated_at || '',
   }
 }
 
 export function mapApiTrade(row: Record<string, unknown>): Trade {
+  const qty = Number(row.quantity ?? row.qty) || 0
+  const price = Number(row.price_pkr ?? row.price) || 0
+  const fees = ktradeFees(qty, price)
+  const tradeType = String(row.trade_type || row.side || 'BUY').toUpperCase() === 'SELL' ? 'SELL' : 'BUY'
+  const gross = qty * price
   return {
     id: String(row.id || ''),
     symbol: String(row.symbol || ''),
     date: String(row.date || '').slice(0, 10),
-    qty: Number(row.quantity ?? row.qty) || 0,
-    price: Number(row.price_pkr ?? row.price) || 0,
-    commission: Number(row.commission_pkr ?? row.commission) || 0,
-    sst: Number(row.sst_pkr ?? row.sst) || 0,
-    totalCost: Number(row.total_cost_pkr ?? row.totalCost) || 0,
-    tradeType: String(row.trade_type || row.side || 'BUY').toUpperCase() === 'SELL' ? 'SELL' : 'BUY',
+    qty,
+    price,
+    commission: fees.commission,
+    sst: fees.sst,
+    totalCost: tradeType === 'SELL' ? gross - fees.totalFee : gross + fees.totalFee,
+    tradeType,
     notes: String(row.notes || ''),
   }
 }

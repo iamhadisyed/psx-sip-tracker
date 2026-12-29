@@ -58,6 +58,7 @@ export default function App() {
   const [selectedTrades, setSelectedTrades] = useState<Trade[]>([])
   const [selectedDividends, setSelectedDividends] = useState<Dividend[]>([])
   const [status, setStatus] = useState(isMockMode ? 'Updated just now (Mock)' : 'Waiting for rates')
+  const [pricesLastSynced, setPricesLastSynced] = useState('')
   const [fetching, setFetching] = useState(false)
   const [saving, setSaving] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
@@ -92,6 +93,7 @@ export default function App() {
       unrealizedPnl: mapped.kpis.unrealized_pnl || 0,
       dividendsReceived: mapped.kpis.total_dividends || 0,
     })
+    setPricesLastSynced(mapped.pricesUpdatedAt)
     return mapped
   }, [])
 
@@ -296,6 +298,7 @@ export default function App() {
         onLogout={handleLogout}
         onResetData={() => setResetOpen(true)}
         hasPortfolioData={hasPortfolioData}
+        pricesLastSynced={pricesLastSynced}
       />
       <main className="mx-auto flex max-w-[1440px] flex-col gap-5 px-4 py-6 lg:px-8">
         {notice ? (

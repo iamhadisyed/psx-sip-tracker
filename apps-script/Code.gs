@@ -222,6 +222,11 @@ function dashboard_() {
   var totalDividends = dividends.reduce(function (sum, row) {
     return sum + toNumber_(row.net_amount_pkr, 0);
   }, 0);
+  var pricesLastSynced = '';
+  readTable_('Prices').forEach(function (row) {
+    var stamp = String(row.updated_at || '');
+    if (stamp && stamp > pricesLastSynced) pricesLastSynced = stamp;
+  });
 
   return {
     ok: true,
@@ -234,7 +239,9 @@ function dashboard_() {
       installments_per_month: installments,
       installment_pkr: installments > 0 ? round_(monthlySip / installments, 2) : monthlySip
     },
-    holdings: rows
+    holdings: rows,
+    prices_last_synced: pricesLastSynced,
+    prices_updated_at: pricesLastSynced
   };
 }
 
@@ -289,9 +296,9 @@ function addTrade_(payload) {
       tradeType,
       quantity,
       price,
-      round_(fees.commission, 4),
-      round_(fees.sst, 4),
-      round_(totalCost, 4),
+      fees.commission,
+      fees.sst,
+      round_(totalCost, 2),
       'KTrade',
       notes
     ]);
@@ -310,9 +317,9 @@ function addTrade_(payload) {
         trade_type: tradeType,
         quantity: quantity,
         price_pkr: price,
-        commission_pkr: round_(fees.commission, 4),
-        sst_pkr: round_(fees.sst, 4),
-        total_cost_pkr: round_(totalCost, 4),
+        commission_pkr: fees.commission,
+        sst_pkr: fees.sst,
+        total_cost_pkr: round_(totalCost, 2),
         broker: 'KTrade',
         notes: notes
       },
@@ -346,9 +353,9 @@ function tradeFields_(payload) {
     price: price,
     date: date,
     notes: notes,
-    commission: round_(fees.commission, 4),
-    sst: round_(fees.sst, 4),
-    totalCost: round_(totalCost, 4)
+    commission: fees.commission,
+    sst: fees.sst,
+    totalCost: round_(totalCost, 2)
   };
 }
 
@@ -599,6 +606,7 @@ function updatePrices_(payload) {
       if (!isFinite(price)) return;
       var change = toNumber_(item.day_change_pct, 0);
       var updatedAt = String(item.updated_at || now);
+      if (!updatedAt) updatedAt = now;
       var rowIndex = findRowIndex_(table, 'symbol', symbol);
       var existing = rowIndex === -1 ? {} : table[rowIndex];
       var rsi = item.rsi_14 !== undefined && item.rsi_14 !== null && item.rsi_14 !== ''
@@ -761,6 +769,7 @@ function buildHoldingMetrics_(holding, trades, priceRow) {
     last_buy_price: lastBuyPrice,
     last_buy_date: lastBuyDate,
     current_price: currentPrice,
+    price_updated_at: priceRow && priceRow.updated_at ? String(priceRow.updated_at) : '',
     rsi_14: optionalNumber_(priceRow ? priceRow.rsi_14 : ''),
     ma_50: optionalNumber_(priceRow ? priceRow.ma_50 : ''),
     tech_signal: priceRow && priceRow.tech_signal ? String(priceRow.tech_signal) : '',
@@ -792,9 +801,9 @@ function signalFor_(gapPkr, currentPrice, currentPct, targetPct, sharesHeld) {
 
 function ktradeFees_(qty, price) {
   var tradedValue = qty * price;
-  var commission = price <= 20 ? qty * 0.03 : tradedValue * 0.0015;
-  var sst = commission * 0.15;
-  return { commission: commission, sst: sst, totalFee: commission * 1.15 };
+  var commission = round_(price <= 20 ? qty * 0.03 : tradedValue * 0.0015, 2);
+  var sst = round_(commission * 0.15, 2);
+  return { commission: commission, sst: sst, totalFee: round_(commission + sst, 2) };
 }
 
 function advanceSchedule_(symbol, tradeDate) {
@@ -953,9 +962,9 @@ function seedTrades_() {
       'BUY',
       qty,
       price,
-      round_(fees.commission, 4),
-      round_(fees.sst, 4),
-      round_(qty * price + fees.totalFee, 4),
+      fees.commission,
+      fees.sst,
+      round_(qty * price + fees.totalFee, 2),
       'KTrade',
       'Starter mock buy'
     ]);
@@ -1134,7 +1143,7 @@ function todayIso_() {
 }
 
 function nowIso_() {
-  return Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Karachi', "yyyy-MM-dd'T'HH:mm:ss");
+  return new Date().toISOString();
 }
 
 function formatDateValue_(value) {

@@ -1,5 +1,6 @@
 import { Pencil, RefreshCw, Trash2, X } from 'lucide-react'
-import { formatDate, formatNumber, formatPkr, formatQty, scheduleLabel } from '../lib/format'
+import { formatAsOf, formatDate, formatNumber, formatPkr, formatQty, scheduleLabel } from '../lib/format'
+import { rebalanceBadges, signalReason } from '../lib/portfolio'
 import type { Dividend, HoldingRow, Trade } from '../types'
 import { Badge } from './ui/Badge'
 import { Button } from './ui/Button'
@@ -59,10 +60,19 @@ export function StockDrawer({
                 </h2>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <Badge tone="accent">{scheduleLabel(holding.schedule)}</Badge>
-                  <Badge tone={holding.signal === 'BUY' ? 'success' : holding.signal === 'TRIM' ? 'warning' : 'neutral'}>
-                    {holding.signal}
-                  </Badge>
+                  {rebalanceBadges(holding).map((badge) => (
+                    <Badge key={badge} tone={badge === 'OVERWEIGHT' ? 'warning' : badge === 'BUY NOW' ? 'success' : 'neutral'}>
+                      {badge}
+                    </Badge>
+                  ))}
+                  {holding.techSignal ? <Badge tone="accent">{holding.techSignal}</Badge> : null}
                 </div>
+                <p className="mt-2 text-xs text-fg-muted">{signalReason(holding)}</p>
+                {holding.priceUpdatedAt ? (
+                  <p className="mt-1 text-xs text-fg-muted" title={holding.priceUpdatedAt}>
+                    {formatAsOf(holding.priceUpdatedAt)}
+                  </p>
+                ) : null}
               </div>
               <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close stock details">
                 <X size={18} strokeWidth={1.75} />
@@ -75,8 +85,8 @@ export function StockDrawer({
                 <p className="tabular font-semibold text-fg">{formatQty(holding.shares)}</p>
               </div>
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-muted">Avg Price</p>
-                <p className="tabular font-semibold text-fg">{formatNumber(holding.avgPrice)}</p>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-muted">Avg Cost / Share (incl. fee)</p>
+                <p className="tabular font-semibold text-fg">{formatPkr(holding.avgCostInclFee ?? (holding.shares > 0 ? holding.invested / holding.shares : 0), true)}</p>
               </div>
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-muted">Last Buy</p>
@@ -85,6 +95,7 @@ export function StockDrawer({
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-muted">Current</p>
                 <p className="tabular font-semibold text-fg">{formatNumber(holding.currentPrice)}</p>
+                {holding.priceUpdatedAt ? <p className="text-[11px] text-fg-muted">{formatAsOf(holding.priceUpdatedAt)}</p> : null}
               </div>
             </div>
 
@@ -100,10 +111,10 @@ export function StockDrawer({
               <>
               <h3 className="mb-3 text-[17px] font-semibold text-fg">Buying history</h3>
               <div className="overflow-x-auto rounded-md border border-border">
-                <table className="w-full min-w-[560px] text-sm">
+                <table className="w-full min-w-[640px] text-sm">
                   <thead>
                     <tr className="border-b border-border">
-                      {['Date', 'Qty', 'Price', 'Commission', 'SST', 'Total cost', ''].map((label) => (
+                      {['Date', 'Qty × Price', 'Brokerage + SST', 'Total Cost', ''].map((label) => (
                         <th
                           key={label || 'actions'}
                           className={`px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-subtle ${
@@ -118,15 +129,20 @@ export function StockDrawer({
                   <tbody>
                     {trades.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="px-3 py-4 text-sm text-fg-muted">No trades for this symbol.</td>
+                        <td colSpan={5} className="px-3 py-4 text-sm text-fg-muted">No trades for this symbol.</td>
                       </tr>
-                    ) : trades.map((trade) => (
-                      <tr key={trade.id} className="h-12 border-b border-border last:border-0">
+                    ) : trades.map((trade) => {
+                      const gross = trade.qty * trade.price
+                      const feeTotal = trade.commission + trade.sst
+                      return (
+                      <tr key={trade.id} className="border-b border-border last:border-0">
                         <td className="px-3 py-2 text-fg">{formatDate(trade.date)}</td>
-                        <td className="tabular whitespace-nowrap px-3 py-2 text-end text-fg">{formatQty(trade.qty)}</td>
-                        <td className="tabular whitespace-nowrap px-3 py-2 text-end text-fg">{formatNumber(trade.price)}</td>
-                        <td className="tabular whitespace-nowrap px-3 py-2 text-end text-fg">{formatPkr(trade.commission, true)}</td>
-                        <td className="tabular whitespace-nowrap px-3 py-2 text-end text-fg">{formatPkr(trade.sst, true)}</td>
+                        <td className="tabular whitespace-nowrap px-3 py-2 text-end text-fg">
+                          {formatQty(trade.qty)} × {formatNumber(trade.price)} = {formatNumber(gross)}
+                        </td>
+                        <td className="tabular whitespace-nowrap px-3 py-2 text-end text-fg">
+                          {formatNumber(trade.commission)} + {formatNumber(trade.sst)} = {formatNumber(feeTotal)}
+                        </td>
                         <td className="tabular whitespace-nowrap px-3 py-2 text-end font-semibold text-fg">{formatPkr(trade.totalCost, true)}</td>
                         <td className="px-2 py-2">
                           <div className="flex justify-end gap-1">
@@ -139,7 +155,8 @@ export function StockDrawer({
                           </div>
                         </td>
                       </tr>
-                    ))}
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
